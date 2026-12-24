@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 
 namespace Scrunch
 {
-    public enum State { Title, Playing, Finishing, Paused, Won, Lost }
+    public enum State { Title, Playing, Finishing, Paused, Won }
 
     /// <summary>Owns the run: builds the level, holds the state, decides win and lose.</summary>
     public class Game : MonoBehaviour
@@ -19,7 +19,6 @@ namespace Scrunch
         [Header("Materials")] public Material toon; public Material groundMat, particle, ring, text, textOutline;
         [Header("Scene")] public CinemachineCamera cam; public CinemachineImpulseSource impulse; public Light key;
         [Header("Rules")] [Tooltip("Share of a layer to clear before the next one unlocks.")] [Range(.8f, 1)] public float cleanGoal = .97f;
-        [Tooltip("Longest time away that drones earn for, in hours.")] public float offlineHours = 4;
 
         [System.NonSerialized] public Fx fx; [System.NonSerialized] public Sfx sfx; [System.NonSerialized] public UI ui;
         [System.NonSerialized] public TrashField field; [System.NonSerialized] public Ground ground; [System.NonSerialized] public PlayerBot player;
@@ -51,25 +50,21 @@ namespace Scrunch
             raids = Make<Raids>("Raids");
             ground = Make<Ground>("Ground"); ground.Build(Def, Theme);
             field = Make<TrashField>("Trash"); field.Build(Def, Theme, ground);
-            depot = Make<Depot>("Recycler"); depot.transform.position = Home; depot.Build();
-            ground.Paint(Home + Vector3.forward, 4.2f);
-            player = Make<PlayerBot>("Gobb"); player.transform.position = Home + Vector3.forward * 3.2f; player.transform.rotation = Quaternion.Euler(0, 138, 0); player.Build();
+            depot = Make<Depot>("Base"); depot.transform.position = Home; depot.Build();
+            for (int i = -2; i <= 2; i++) ground.Paint(Home + new Vector3(i * 2.6f, 0, .6f), 3.8f);
+            player = Make<PlayerBot>("Gobb"); player.transform.position = Home + Vector3.forward * 1.2f; player.transform.rotation = Quaternion.Euler(0, 72, 0); player.Build();
             arrow = new MeshKit().Box(new(0, 0, .1f), new(.16f, .1f, .5f), Palette.Sun.A(.35f)).Cyl(new(0, 0, .52f), .26f, .01f, .36f, Palette.Sun.A(.35f), new(90, 0, 0), 4).Spawn("Guide arrow", null).transform;
             arrow.gameObject.SetActive(false);
             follow = cam.GetComponent<CinemachineFollow>(); cam.Follow = player.transform;
             ui = Make<UI>("UI"); ui.Build();
-            Upgrades.Changed += SyncDrones; SyncDrones();
             Services.Start();
         }
-        void OnDestroy() { Upgrades.Changed -= SyncDrones; Time.timeScale = 1; }
+        void OnDestroy() { Time.timeScale = 1; }
         void Start()
         {
             PlaceCamera(1000);
-            if (skipTitle) Play(); else ui.ShowTitle(OfflinePay());
+            if (skipTitle) Play(); else ui.ShowTitle();
         }
-        int drones;
-        void SyncDrones() { while (drones < Upgrades.L(Up.Drones)) { var d = new GameObject("Drone").AddComponent<Drone>(); d.transform.position = Home + new Vector3(drones - 2, 1.7f, 2); d.Build(drones++); } }
-
         void Light()
         {
             key.color = Theme.Key; key.intensity = 1.25f; key.transform.rotation = Quaternion.Euler(46, -38, 0); key.shadows = LightShadows.Soft; key.shadowStrength = .8f;
@@ -78,14 +73,6 @@ namespace Scrunch
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogColor = Theme.Fog; RenderSettings.fogStartDistance = 26; RenderSettings.fogEndDistance = 75;
             Camera.main.clearFlags = CameraClearFlags.SolidColor; Camera.main.backgroundColor = Theme.Fog;
             DynamicGI.UpdateEnvironment();
-        }
-
-        double OfflinePay()
-        {
-            if (Save.D.lastSeen == 0 || Upgrades.L(Up.Drones) == 0) return 0;
-            double min = (System.DateTime.UtcNow - new System.DateTime(Save.D.lastSeen)).TotalMinutes;
-            if (min < 3) return 0;
-            return System.Math.Round(System.Math.Min(min, offlineHours * 60) * 4 * Upgrades.L(Up.Drones) * Upgrades.Value * Levels.Pay(Level));
         }
 
         public void Play()
@@ -101,9 +88,15 @@ namespace Scrunch
         public static readonly Color[] LayerColors = { Palette.Steel, Palette.Sky, Palette.Mint };
         public void OnLayer(int l)
         {
-            player.SetTool(l);
-            if (!ui.IntroduceTool(l)) ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
+            ui.Banner(LayerNames[l - 1] + " DONE!", "Go to the base for the " + ToolNames[l].ToLower(), LayerColors[l]);
             sfx.Play("sting", .9f, 1 + l * .12f); fx.Shake(.4f); fx.Confetti(player.transform.position + Vector3.up);
+        }
+        /// <summary>Gobb is on a pad at the base: swap to its tool.</summary>
+        public void TakeTool(int l)
+        {
+            player.SetTool(l);
+            sfx.Play("clack", 1, .6f); sfx.Play("sting", .8f, 1.3f); fx.Confetti(player.transform.position + Vector3.up);
+            if (!ui.IntroduceTool(l)) ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
         }
         public void OnPuck() { if (Save.D.tutorial == 0 && player.PuckCount >= 3) Save.D.tutorial = 1; }
         public void Pause(bool on)
@@ -120,7 +113,7 @@ namespace Scrunch
             if (State == State.Playing)
             {
                 PlayTime += Time.deltaTime;
-                if (!Cleaned && field.Done && !raids.Active) StartCoroutine(FinishCleaning());
+                if (!Cleaned && field.Done) StartCoroutine(FinishCleaning());
             }
             ReadInput();
             Guide();
@@ -132,7 +125,7 @@ namespace Scrunch
             bool title = State == State.Title;
             camK = dt > 10 ? (title ? 0 : 1) : Mathf.MoveTowards(camK, title ? 0 : 1, dt / 1.1f);
             float k = Mathf.SmoothStep(0, 1, camK), a = Time.unscaledTime * .09f, far = 1 + (player.Reach - 2.3f) * .11f + (raids.Boss ? .18f : 0);
-            Vector3 close = new Vector3(5f + Mathf.Sin(a * 3) * .7f, 2.9f, -4.2f), wide = new Vector3(0, 11.8f, -8.8f) * far;
+            Vector3 close = new Vector3(4.7f, 2.9f, 2.2f + Mathf.Sin(a * 3) * .5f), wide = new Vector3(0, 11.8f, -8.8f) * far;
             follow.FollowOffset = Vector3.Lerp(follow.FollowOffset, Vector3.Lerp(close, wide, k), dt > 10 ? 1 : Mathf.Clamp01(dt * 5));
             Vector3 look = Vector3.Lerp(new Vector3(0, 1.1f, 0), new Vector3(0, 0, .8f), k);
             cam.transform.rotation = Quaternion.LookRotation(look - follow.FollowOffset);
@@ -173,10 +166,12 @@ namespace Scrunch
             Vector3 to = default; bool show = false; Vector3 p = player.transform.position;
             if (State == State.Playing && !player.Dead)
             {
-                var e = raids.Closest(p, 100);
-                if (e && (e.transform.position - p).magnitude > 6) { to = e.transform.position; show = true; }
-                else if (!e && (player.Full || (Save.D.tutorial == 1 && player.PuckCount > 1))) { to = depot.transform.position; show = (to - p).magnitude > Depot.SellRadius; }
-                else if (!e && !Cleaned && field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
+                var boss = raids.Boss; bool sell = player.Full || (Save.D.tutorial == 1 && player.PuckCount > 1);
+                if (boss) { to = boss.transform.position; show = (to - p).magnitude > 6; }
+                else if (Cleaned) show = false;
+                else if (player.Tool != field.Layer) { to = depot.Pad(field.Layer); show = (to - p).magnitude > 1.4f; }
+                else if (sell) { to = depot.Pad(1); show = !depot.Contains(p); }
+                else if (field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
             }
             if (arrow.gameObject.activeSelf != show) arrow.gameObject.SetActive(show);
             if (!show) return;
@@ -187,7 +182,7 @@ namespace Scrunch
         IEnumerator FinishCleaning()
         {
             Cleaned = true; State = State.Finishing;
-            field.TakeEverything(player);
+            field.TakeEverything(player); raids.ClearAll();
             sfx.Play("sting"); fx.Shake(.5f);
             StartCoroutine(ground.CleanWave(player.transform.position, 1.6f));
             ui.Banner("SPOTLESS!", Def.title + " is clean", Palette.Mint);
@@ -199,16 +194,16 @@ namespace Scrunch
         public void BossDown() { if (!winning) StartCoroutine(BossEnd()); }
         IEnumerator BossEnd()
         {
-            winning = true; State = State.Finishing;
+            winning = true; State = State.Finishing; raids.ClearAll();
             Slow(.18f, 1.1f); fx.Shake(1.2f);
-            ui.Banner(Def.bossName.ToUpper() + " SCRAPPED", "Help yourself to the parts", Palette.Sun);
+            ui.Banner(Def.bossName.ToUpper() + " FLATTENED", "Help yourself to the parts", Palette.Sun);
             yield return new WaitForSeconds(1.4f);
             field.TakeEverything(player);
             yield return new WaitForSeconds(1.9f);
             Win();
         }
 
-        public int Stars => 1 + (depot.Hp >= depot.MaxHp * .6f ? 1 : 0) + (player.KnockOuts == 0 ? 1 : 0);
+        public int Stars => 1 + (raids.Squashed >= Raids.Goal ? 1 : 0) + (player.KnockOuts == 0 ? 1 : 0);
         void Win()
         {
             if (State == State.Won) return;
@@ -221,15 +216,6 @@ namespace Scrunch
             if (Save.D.vibrate) Buzz();
             ui.ShowWin(done, stars, EarnedHere);
             Save.D.level = done + 1; Save.Write();
-        }
-        public void Lose()
-        {
-            if (State != State.Playing) return;
-            State = State.Lost;
-            Slow(.25f, .8f); sfx.Play("lose"); sfx.Suction(0, 1);
-            if (Save.D.vibrate) Buzz();
-            Services.LevelFail(Level); Save.Write();
-            ui.ShowLose();
         }
         public static void Buzz()
         {

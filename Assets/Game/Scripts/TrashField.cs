@@ -12,6 +12,7 @@ namespace Scrunch
     }
 
     /// <summary>All the trash in a level, in three sorted layers: plain structs, drawn in batches, so a level can hold well over a thousand pieces.</summary>
+    [DefaultExecutionOrder(10)] // after Gobb has moved, so junk is out of his way in the same frame
     public class TrashField : MonoBehaviour
     {
         enum S : byte { Gone, Idle, Sucked, Falling }
@@ -19,17 +20,20 @@ namespace Scrunch
         {
             public Vector3 pos, vel, from;
             public Quaternion rot;
-            public float scale, t, dur, hp, maxHp, heapY, lift, spin;
+            public float scale, t, dur, hp, maxHp, spin, r, awake; // r: size as a ball in the pile, awake: seconds until it may rest
             public Vector4 col;
             public Kind kind;
             public S state;
-            public short heap;
             public sbyte layer; // 0 iron, 1 plastic and paper, 2 gunk, -1 loose scrap any tool can take
             public bool counted, golden;
             public IEater eater;
         }
 
         public const int BigWeight = 6, Layers = 3;
+        /// <summary>Junk in every level, as a multiple of the level's own Small Trash.</summary>
+        public const float Junk = 5f;
+        /// <summary>Coins per piece. Falls as junk rises, so a level pays the same however full it is.</summary>
+        public const float Worth1 = 1.6f / Junk;
         readonly int[] layerTotal = new int[Layers], layerDone = new int[Layers];
         readonly float[] lit = { 1, 0, 0 };
         float openedAt = -9;
@@ -40,7 +44,6 @@ namespace Scrunch
         public bool Done => Layer == Layers - 1 && LayerProgress(Layer) >= Game.I.cleanGoal;
         bool Locked(in Item it) => it.layer > Layer;
         Item[] items;
-        int[] heapLeft, heapTotal;
         Batch[] batches; Mesh[] meshes;
         int total, cleared, cursor;
         float gravity;
@@ -56,9 +59,14 @@ namespace Scrunch
         {
             ground = g; gravity = th.Gravity; water = d.water;
             batches = new Batch[System.Enum.GetValues(typeof(Kind)).Length];
-            meshes = new Mesh[batches.Length];
-            for (int i = 0; i < batches.Length; i++) batches[i] = new Batch(meshes[i] = MakeMesh((Kind)i, d.place));
-            Shader.SetGlobalColor("_Dust", th.DirtyA);
+            meshes = new Mesh[batches.Length]; middle = new Vector3[batches.Length]; ball = new float[batches.Length];
+            for (int i = 0; i < batches.Length; i++)
+            {
+                batches[i] = new Batch(meshes[i] = MakeMesh((Kind)i, d.place));
+                var b = meshes[i].bounds; middle[i] = b.center; ball[i] = Flat((Kind)i) ? .15f : Mathf.Max(.13f, (b.extents.x + b.extents.y + b.extents.z) / 3 * .92f);
+            }
+            half = d.halfSize + 1; cells = Mathf.CeilToInt(half * 2 / Cell) + 1; head = new int[cells * cells]; System.Array.Fill(head, -1); floor = new float[cells * cells];
+            Shader.SetGlobalColor("_Dust", Color.Lerp(th.DirtyA, new Color(.34f, .34f, .37f), .9f)); // locked junk is greyed out
 
             var r = new System.Random(d.seed);
             float F(float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -69,49 +77,44 @@ namespace Scrunch
                 earth ? new[] { Kind.Bottle, Kind.Carton, Kind.Bag, Kind.Tire, Kind.Boot, Kind.Bottle, Kind.Carton } : new[] { Kind.Panel, Kind.Chip, Kind.Carton, Kind.Bottle, Kind.Bag, Kind.Tire },
                 earth && !d.water ? new[] { Kind.Sludge, Kind.Slime, Kind.Core, Kind.Bone } : new[] { Kind.Sludge, Kind.Slime, Kind.Sludge },
             };
-            // Gunk is the most fun to clean, so every stack holds two of it.
+            // Every stack holds two pieces of each layer, so there is always plenty to push.
             int first = d.firstLayer;
-            int[] stack = first == 2 ? new[] { 2 } : first == 1 ? new[] { 1, 2, 2 } : new[] { 0, 1, 2, 2 };
-            int small = d.smallTrash / stack.Length * stack.Length;
+            int[] stack = first == 2 ? new[] { 2 } : first == 1 ? new[] { 1, 1, 2, 2 } : new[] { 0, 0, 1, 1, 2, 2 };
+            int small = (int)(d.smallTrash * Junk) / stack.Length * stack.Length;
             Layer = first; for (int l = 0; l <= first; l++) lit[l] = 1;
             items = new Item[small + d.bigTrash + 500];
-            heapLeft = new int[d.heaps]; heapTotal = new int[d.heaps];
-            var centres = new Vector3[d.heaps];
+            next = new int[items.Length]; awake = new int[MaxAwake];
+            int heaps = d.heaps > 0 ? Mathf.Max(d.heaps, small / 480) : 0; // enough mounds that none towers over Gobb
+            var centres = new Vector3[heaps];
             float lim = d.halfSize - 1.2f;
-            Vector3 home = Game.HomeFor(d);
             Vector3 Spot(float keep)
             {
                 for (int k = 0; k < 40; k++)
                 {
                     var p = new Vector3(F(-lim, lim), 0, F(-lim, lim));
-                    if ((p - home).sqrMagnitude > keep * keep) return p;
+                    if (!Depot.Inside(d, p, keep)) return p;
                 }
                 return Vector3.zero;
             }
-            for (int h = 0; h < d.heaps; h++) centres[h] = Spot(6.5f);
+            for (int h = 0; h < heaps; h++) centres[h] = Spot(2.6f);
 
             // Every spot is a real stack of three: gunk on the floor, plastic and paper on it, iron on top.
             for (int i = 0; i < small; i += stack.Length)
             {
-                int h = d.heaps > 0 && r.NextDouble() < .5 ? r.Next(d.heaps) : -1;
-                Vector3 spot; float hill = 0;
+                int h = heaps > 0 && r.NextDouble() < .5 ? r.Next(heaps) : -1;
+                Vector3 spot;
                 if (h >= 0)
                 {
-                    float rad = Mathf.Sqrt(F(0, 1)) * 2.6f, a = F(0, 6.283f);
+                    float rad = F(0, 1) * 2.7f, a = F(0, 6.283f); // thickest in the middle
                     spot = centres[h] + new Vector3(Mathf.Cos(a) * rad, 0, Mathf.Sin(a) * rad);
-                    hill = water ? 0 : (1 - rad / 2.6f) * 1.5f * F(.5f, 1);
                 }
-                else spot = Spot(3.6f);
+                else spot = Spot(.5f);
                 for (int j = 0; j < stack.Length; j++)
                 {
                     int l = stack[j]; float w = j > 0 && stack[j - 1] == l ? .75f : .4f;
-                    var it = new Item { state = S.Idle, counted = true, heap = (short)h, layer = (sbyte)l, kind = kinds[l][r.Next(kinds[l].Length)] };
+                    var it = new Item { state = S.Idle, counted = true, layer = (sbyte)l, kind = kinds[l][r.Next(kinds[l].Length)] };
                     it.pos = spot + new Vector3(F(-w, w), 0, F(-w, w));
                     it.pos.x = Mathf.Clamp(it.pos.x, -lim, lim); it.pos.z = Mathf.Clamp(it.pos.z, -lim, lim);
-                    if (h >= 0) { heapTotal[h]++; heapLeft[h]++; }
-                    it.lift = (Layers - 1 - l) * (water ? .09f : .19f);
-                    it.heapY = hill * (1 - l * .3f);
-                    it.pos.y = it.lift + it.heapY;
                     it.scale = F(.85f, 1.25f) * (l == Layers - 1 ? 1.25f : 1);
                     it.golden = r.NextDouble() < .012;
                     Dress(ref it, r);
@@ -120,16 +123,18 @@ namespace Scrunch
             }
             for (int i = 0; i < d.bigTrash; i++)
             {
-                var it = new Item { state = S.Idle, counted = true, heap = -1, layer = (sbyte)first, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(7), scale = 1 };
+                var it = new Item { state = S.Idle, counted = true, layer = (sbyte)first, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(1.6f), scale = 1 };
                 it.maxHp = it.hp = (it.kind == Kind.Barrel ? 5 : it.kind == Kind.Fridge ? 8 : 13) * Mathf.Pow(1.2f, Mathf.Min(Game.Level, 30) - 1);
                 Dress(ref it, r);
                 items[small + i] = it; layerTotal[first] += BigWeight;
             }
             total = small + d.bigTrash * BigWeight;
+            Stack(small, d);
         }
 
-        static void Dress(ref Item it, System.Random r)
+        void Dress(ref Item it, System.Random r)
         {
+            it.r = ball[(int)it.kind] * it.scale;
             float yaw = (float)r.NextDouble() * 360;
             it.rot = Quaternion.Euler(Big(it.kind) || it.kind == Kind.Sludge ? 0 : (float)(r.NextDouble() - .5) * 70, yaw, Big(it.kind) || it.kind == Kind.Sludge ? 0 : (float)(r.NextDouble() - .5) * 70);
             it.col = it.golden ? new Vector4(1.6f, 1.05f, .18f, 1.12f) : it.kind == Kind.Sludge ? Vector4.one : (it.layer == 0 ? Palette.Iron : it.layer == 2 ? it.kind == Kind.Slime ? Palette.Gunk : Palette.Food : Palette.Trash)[r.Next(4 * (it.layer == 1 || it.layer < 0 ? 2 : 1))].Lin();
@@ -148,22 +153,23 @@ namespace Scrunch
                 for (int s = 0; s < 500; s++) { int q = baseI + (cursor + s) % 500; if (items[q].state == S.Gone) { slot = q; cursor = q - baseI + 1; break; } }
                 if (slot < 0) return;
                 float a = (float)r.NextDouble() * 6.283f, f = force * (.4f + .6f * (float)r.NextDouble());
-                var it = new Item { state = S.Falling, heap = -1, layer = -1, kind = k[r.Next(k.Length)], pos = at + Vector3.up * .6f, scale = .9f, vel = new Vector3(Mathf.Cos(a) * f * .7f, f * 1.1f, Mathf.Sin(a) * f * .7f), golden = r.NextDouble() < .04 };
+                var it = new Item { state = S.Falling, layer = -1, kind = k[r.Next(k.Length)], pos = at + Vector3.up * .6f, scale = .9f, vel = new Vector3(Mathf.Cos(a) * f * .7f, f * 1.1f, Mathf.Sin(a) * f * .7f), golden = r.NextDouble() < .04 };
                 Dress(ref it, r);
                 items[slot] = it;
             }
         }
 
-        /// <summary>Pull trash near a point into an eater. Budget is how many pieces may still start moving.</summary>
-        public int Suck(IEater e, Vector3 c, float radius, ref float budget, float power)
+        readonly List<(float d, int i)> menu = new();
+        /// <summary>Pull trash near a point into an eater, the pieces closest to its mouth first. Budget is how many pieces may still start moving.</summary>
+        public int Suck(IEater e, Vector3 c, float radius, ref float budget, float power, int tool)
         {
-            int started = 0;
+            int started = 0; menu.Clear(); Vector3 mouth = e.Mouth;
             float r2 = radius * radius, dt = Time.deltaTime;
             for (int i = 0; i < items.Length; i++)
             {
                 ref Item it = ref items[i];
                 if (it.state != S.Idle && !(it.state == S.Falling && it.t > .35f)) continue;
-                if (Locked(it)) continue;
+                if (Locked(it) || (it.layer >= 0 && it.layer != tool)) continue; // each layer needs its own tool
                 float dx = it.pos.x - c.x, dz = it.pos.z - c.z;
                 if (Big(it.kind))
                 {
@@ -182,17 +188,22 @@ namespace Scrunch
                     }
                     continue;
                 }
-                if (budget < 1 || dx * dx + dz * dz > r2) continue;
-                budget--; started++;
-                Take(ref it, e, (it.layer == 0 ? .16f : .22f) + Mathf.Sqrt(dx * dx + dz * dz) * .055f);
+                if (budget >= 1 && dx * dx + dz * dz <= r2) menu.Add(((it.pos - mouth).sqrMagnitude, i));
+            }
+            for (; budget >= 1 && menu.Count > 0; budget--, started++)
+            {
+                int near = 0; for (int k = 1; k < menu.Count; k++) if (menu[k].d < menu[near].d) near = k;
+                ref Item it = ref items[menu[near].i]; float far = Mathf.Sqrt(menu[near].d);
+                menu[near] = menu[^1]; menu.RemoveAt(menu.Count - 1);
+                Wake(it.pos, .55f); // whatever lay on it comes down
+                Take(ref it, e, (it.layer == 0 ? .16f : .22f) + far * .055f);
             }
             return started;
         }
 
         void Take(ref Item it, IEater e, float dur)
         {
-            it.from = it.pos; it.t = 0; it.dur = dur; it.eater = e; it.state = S.Sucked;
-            if (it.heap >= 0) heapLeft[it.heap]--;
+            it.from = Origin(it); it.t = 0; it.dur = dur; it.eater = e; it.state = S.Sucked;
             if (it.counted) ground.Paint(it.pos, 1.55f, Tidy(it.layer));
             Count(ref it);
         }
@@ -211,7 +222,7 @@ namespace Scrunch
                 if (Big(it.kind)) { it.state = S.Gone; Count(ref it); g.fx.Boom(it.pos + Vector3.up * .5f, Palette.Sun, 1); Burst(it.pos, 8); continue; }
                 Take(ref it, g.player, .5f + Random.value * .6f);
             }
-            Layer++; openedAt = Time.time; openedFrom = g.player.transform.position;
+            Layer++; Survey(); openedAt = Time.time; openedFrom = g.player.transform.position;
             g.OnLayer(Layer);
         }
 
@@ -242,17 +253,262 @@ namespace Scrunch
             return best < float.MaxValue;
         }
 
+        /// <summary>Weight of the junk moving along in front of Gobb. Big things count for many.</summary>
+        public float Pile { get; private set; }
+        const float BladeW = .95f, BladeZ = .95f, TailZ = -.8f; // Gobb's outline: half width, front and back
+        float pileNow;
+        static float Girth(Kind k) => k == Kind.Barrel ? .45f : k == Kind.Fridge ? .5f : .95f;
+        static float Heft(Kind k) => k == Kind.Barrel ? 10 : k == Kind.Fridge ? 16 : 24;
+
+        // ---- Physical piles. Every small piece is a ball with weight and friction. Only pieces near the action are awake and
+        // simulated; the rest sleep where they lie. Grey pieces never move, but the others rest on them.
+        const float Cell = .5f, Grip = .8f, PileTop = 1.25f; const int MaxAwake = 900;
+        int[] head, next, awake; int awakeN, cells; float half;
+        float[] floor, ball; Vector3[] middle; // floor: how high the grey junk stands in each cell
+        readonly List<int> bigs = new();
+        /// <summary>Pieces being simulated right now.</summary>
+        public int AwakeCount => awakeN;
+        static bool Flat(Kind k) => k == Kind.Sludge || k == Kind.Slime;
+        int At(float v) => Mathf.Clamp((int)((v + half) / Cell), 0, cells - 1);
+        /// <summary>Where the mesh goes so that it turns around the middle of its ball.</summary>
+        Vector3 Origin(in Item it) => Big(it.kind) ? it.pos : it.pos + Vector3.up * it.r - it.rot * (middle[(int)it.kind] * it.scale);
+        void Enter(int i) { int c = At(items[i].pos.z) * cells + At(items[i].pos.x); next[i] = head[c]; head[c] = i; }
+
+        /// <summary>Builds the piles: drops the pieces one by one, bottom layer first, and lets each roll down to where it is held.</summary>
+        void Stack(int small, LevelDef d)
+        {
+            float lim = d.halfSize - .4f;
+            float Rest(float x, float z, float r, out Vector2 away)
+            {
+                float y = 0; away = default;
+                for (int cz = At(z - Cell); cz <= At(z + Cell); cz++) for (int cx = At(x - Cell); cx <= At(x + Cell); cx++)
+                    for (int j = head[cz * cells + cx]; j >= 0; j = next[j])
+                    {
+                        ref Item b = ref items[j]; float dx = x - b.pos.x, dz = z - b.pos.z, rr = r + b.r, dd = dx * dx + dz * dz;
+                        if (dd >= rr * rr) continue;
+                        float top = b.pos.y + b.r + Mathf.Sqrt(rr * rr - dd) - r;
+                        if (top > y) { y = top; away = new Vector2(dx + .001f, dz).normalized; }
+                    }
+                return y;
+            }
+            bool Blocked(float x, float z)
+            {
+                if (Depot.Inside(d, new Vector3(x, 0, z), .3f)) return true;
+                for (int b = small; b < small + d.bigTrash; b++) { float dx = x - items[b].pos.x, dz = z - items[b].pos.z, g = Girth(items[b].kind) + .1f; if (dx * dx + dz * dz < g * g) return true; }
+                return false;
+            }
+            var r = new System.Random(d.seed + 7);
+            for (int l = Layers - 1; l >= Layer; l--)
+            {
+                float cap = PileTop * (Layers - l) / (Layers - Layer); // grey layers share the lower part of the mound
+                for (int i = 0; i < small; i++)
+                {
+                    ref Item it = ref items[i]; if (it.layer != l) continue;
+                    float x = it.pos.x, z = it.pos.z;
+                    for (int b = small; b < small + d.bigTrash; b++) // not inside a fridge
+                    {
+                        var o = new Vector2(x - items[b].pos.x, z - items[b].pos.z); float g = Girth(items[b].kind) + it.r * .7f;
+                        if (o.magnitude < g) { o = (o.sqrMagnitude > .001f ? o.normalized : Vector2.up) * g; x = items[b].pos.x + o.x; z = items[b].pos.z + o.y; }
+                    }
+                    // Rolls downhill. If the mound is already high enough here, it lands further out instead.
+                    float bx = x, bz = z, best = float.MaxValue, sx = x, sz = z;
+                    for (int k = 0; k < 12 && best > cap; k++)
+                    {
+                        if (k > 0) { float a = (float)r.NextDouble() * 6.283f, far = k * .45f; x = Mathf.Clamp(sx + Mathf.Cos(a) * far, -lim, lim); z = Mathf.Clamp(sz + Mathf.Sin(a) * far, -lim, lim); if (Blocked(x, z)) continue; }
+                        float y = Rest(x, z, it.r, out var away);
+                        for (int n = 0; n < 25 && y > 0; n++)
+                        {
+                            float x2 = Mathf.Clamp(x + away.x * .13f, -lim, lim), z2 = Mathf.Clamp(z + away.y * .13f, -lim, lim), y2 = Rest(x2, z2, it.r, out var a2);
+                            if (y2 > y - .035f || Blocked(x2, z2)) break;
+                            x = x2; z = z2; y = y2; away = a2;
+                        }
+                        if (y < best) { best = y; bx = x; bz = z; }
+                    }
+                    it.pos = new Vector3(bx, best, bz); Enter(i);
+                }
+            }
+            Survey();
+        }
+
+        /// <summary>Measures how high the grey junk stands, for everything that drives or walks over it.</summary>
+        void Survey()
+        {
+            System.Array.Clear(floor, 0, floor.Length);
+            for (int i = 0; i < items.Length; i++)
+            {
+                ref Item it = ref items[i]; if (it.state != S.Idle || !Locked(it)) continue;
+                int c = At(it.pos.z) * cells + At(it.pos.x); floor[c] = Mathf.Max(floor[c], it.pos.y + it.r * 1.5f);
+            }
+        }
+        /// <summary>Height of the grey junk around a point, smoothed so that driving over it is a gentle ride.</summary>
+        public float Floor(Vector3 p)
+        {
+            float sum = 0, w = 0;
+            for (int cz = At(p.z) - 2; cz <= At(p.z) + 2; cz++) for (int cx = At(p.x) - 2; cx <= At(p.x) + 2; cx++)
+            {
+                if (cx < 0 || cz < 0 || cx >= cells || cz >= cells) continue;
+                float dx = (cx + .5f) * Cell - half - p.x, dz = (cz + .5f) * Cell - half - p.z, k = Mathf.Max(0, 1.2f - dx * dx - dz * dz);
+                sum += floor[cz * cells + cx] * k; w += k;
+            }
+            return w > 0 ? sum / w : 0;
+        }
+
+        void Rouse(int i)
+        {
+            ref Item it = ref items[i]; if (it.awake > 0 || awakeN >= MaxAwake) return;
+            it.awake = .35f; it.vel = Vector3.zero; it.from = it.pos; awake[awakeN++] = i;
+        }
+        /// <summary>Wakes the loose pieces around a point.</summary>
+        void Wake(Vector3 p, float radius)
+        {
+            for (int cz = At(p.z - radius); cz <= At(p.z + radius); cz++) for (int cx = At(p.x - radius); cx <= At(p.x + radius); cx++)
+                for (int j = head[cz * cells + cx]; j >= 0; j = next[j])
+                {
+                    ref Item b = ref items[j]; if (b.state != S.Idle || Locked(b)) continue;
+                    float dx = b.pos.x - p.x, dz = b.pos.z - p.z; if (dx * dx + dz * dz < radius * radius) Rouse(j);
+                }
+        }
+
+        /// <summary>One step for all awake pieces: fall, push apart, grip, then get out of Gobb's way.</summary>
+        void Step(float h, bool gobb, Vector3 me, Vector3 fwd, float lim)
+        {
+            float g = Mathf.Max(5, gravity);
+            for (int n = 0; n < awakeN; n++) { ref Item a = ref items[awake[n]]; a.from = a.pos; a.vel.y -= g * h; a.pos += a.vel * h; }
+            for (int pass = 0; pass < 3; pass++)
+                for (int n = 0; n < awakeN; n++)
+                {
+                    int i = awake[n]; ref Item a = ref items[i]; if (a.state != S.Idle) continue;
+                    for (int cz = At(a.pos.z - Cell); cz <= At(a.pos.z + Cell); cz++) for (int cx = At(a.pos.x - Cell); cx <= At(a.pos.x + Cell); cx++)
+                        for (int j = head[cz * cells + cx]; j >= 0; j = next[j])
+                        {
+                            if (j == i) continue;
+                            ref Item b = ref items[j]; float rr = a.r + b.r, dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, dy = a.pos.y + a.r - b.pos.y - b.r, dd = dx * dx + dy * dy + dz * dz;
+                            if (dd >= rr * rr || b.state != S.Idle) continue;
+                            float dist = Mathf.Sqrt(dd), pen = rr - dist; Vector3 nrm = dist > .001f ? new Vector3(dx, dy, dz) / dist : Vector3.up;
+                            if (b.awake <= 0 && pen > .025f && !Locked(b)) Rouse(j);
+                            bool moves = b.awake > 0; float mine = moves ? .5f : 1;
+                            a.pos += nrm * (pen * mine); if (moves) b.pos -= nrm * (pen * .5f);
+                            Vector3 rel = a.pos - a.from; if (moves) rel -= b.pos - b.from;
+                            rel -= nrm * Vector3.Dot(rel, nrm); float slip = rel.magnitude; if (slip < 1e-5f) continue;
+                            rel *= Mathf.Min(1, Grip * pen / slip); a.pos -= rel * mine; if (moves) b.pos += rel * .5f; // friction holds slopes up
+                        }
+                    foreach (int k in bigs)
+                    {
+                        ref Item b = ref items[k]; if (b.state != S.Idle) continue;
+                        float dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, gg = Girth(b.kind) + a.r * .7f, dd = dx * dx + dz * dz;
+                        if (dd < gg * gg && dd > .0001f) { dd = gg / Mathf.Sqrt(dd); a.pos.x = b.pos.x + dx * dd; a.pos.z = b.pos.z + dz * dd; }
+                    }
+                    if (a.pos.y < 0)
+                    {
+                        float dx = a.pos.x - a.from.x, dz = a.pos.z - a.from.z, slip = Mathf.Sqrt(dx * dx + dz * dz), k = slip > 1e-5f ? Mathf.Min(1, -Grip * a.pos.y / slip) : 0;
+                        a.pos.x -= dx * k; a.pos.z -= dz * k; a.pos.y = 0;
+                    }
+                    a.pos = Fit(a.pos, lim, 0);
+                    if (gobb) Clear(ref a, me, fwd, lim);
+                }
+            for (int n = awakeN - 1; n >= 0; n--)
+            {
+                ref Item a = ref items[awake[n]]; Vector3 v = (a.pos - a.from) / h; float s = v.magnitude;
+                if (s > .001f && !Flat(a.kind)) a.rot = Quaternion.AngleAxis(new Vector2(v.x, v.z).magnitude * h / a.r * 40, new Vector3(v.z, 0, -v.x)) * a.rot; // rolls
+                a.awake = s > .2f ? .35f : a.awake - h;
+                v.y = Mathf.Min(v.y, 2.5f); a.vel = Vector3.ClampMagnitude(v, 7) * .985f;
+                if (a.awake > 0 && a.state == S.Idle) continue;
+                a.awake = 0; a.vel = Vector3.zero; awake[n] = awake[--awakeN];
+            }
+        }
+
+        /// <summary>Nothing loose stays inside Gobb's outline: it goes out the front, or wherever else there is room.</summary>
+        static void Clear(ref Item a, Vector3 me, Vector3 fwd, float lim)
+        {
+            Vector3 right = new(fwd.z, 0, -fwd.x), d = a.pos - me; float x = d.x * right.x + d.z * right.z, z = d.x * fwd.x + d.z * fwd.z, w = BladeW + a.r * .3f, f = BladeZ + a.r * .5f, t = TailZ - a.r * .3f;
+            if (Mathf.Abs(x) >= w || z >= f || z <= t) return;
+            float side = x < 0 ? -1 : 1; Vector3 p = a.pos;
+            Vector3 ahead = p + fwd * (f - z), out1 = p + right * (side * w - x), out2 = p + right * (-side * w - x), back = p + fwd * (t - z);
+            bool front = z > -.1f && (z > .5f || w - Mathf.Abs(x) > .25f);
+            if (front && Free(ahead, lim)) a.pos = ahead; else if (Free(out1, lim)) a.pos = out1; else if (Free(ahead, lim)) a.pos = ahead; else if (Free(out2, lim)) a.pos = out2; else a.pos = back;
+        }
+        static bool Free(Vector3 p, float lim) => Mathf.Abs(p.x) <= lim && Mathf.Abs(p.z) <= lim && !Game.I.depot.Contains(p, .19f);
+
+        void Simulate(float dt, bool gobb, Vector3 me, Vector3 fwd, float speed, float lim)
+        {
+            System.Array.Fill(head, -1); bigs.Clear();
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i].state != S.Idle) continue;
+                if (Big(items[i].kind)) bigs.Add(i); else Enter(i);
+            }
+            if (gobb)
+            {
+                foreach (int i in bigs) Shove(ref items[i], me, fwd, speed, dt, lim);
+                Vector3 c = me + fwd * .08f; Vector3 right = new(fwd.z, 0, -fwd.x);
+                for (int cz = At(c.z - 1.6f); cz <= At(c.z + 1.6f); cz++) for (int cx = At(c.x - 1.6f); cx <= At(c.x + 1.6f); cx++)
+                    for (int j = head[cz * cells + cx]; j >= 0; j = next[j])
+                    {
+                        ref Item b = ref items[j]; if (Locked(b)) continue;
+                        Vector3 d = b.pos - me; float x = d.x * right.x + d.z * right.z, z = d.x * fwd.x + d.z * fwd.z;
+                        if (Mathf.Abs(x) < BladeW + .1f && z < BladeZ + .15f && z > TailZ - .1f) Rouse(j);
+                    }
+            }
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt / .021f), 1, 4); float h = Mathf.Min(dt / steps, .03f);
+            for (int s = 0; s < steps; s++) Step(h, gobb, me, fwd, lim);
+            // What rides along in front of Gobb is what he is pushing.
+            if (gobb && speed > .2f)
+                for (int n = 0; n < awakeN; n++)
+                {
+                    ref Item a = ref items[awake[n]]; Vector3 d = a.pos - me; float z = d.x * fwd.x + d.z * fwd.z;
+                    if (z > 0 && z < 3 && a.vel.x * fwd.x + a.vel.z * fwd.z > speed * .4f) pileNow++;
+                }
+        }
+
+        /// <summary>Would driving this way run into loose junk?</summary>
+        public bool InTheWay(Vector3 me, Vector3 dir)
+        {
+            bool Hit(in Item b, float girth)
+            {
+                float dx = b.pos.x - me.x, dz = b.pos.z - me.z, x = dx * dir.z - dz * dir.x, z = dx * dir.x + dz * dir.z;
+                return Mathf.Abs(x) < BladeW * .95f + girth * .8f && z > .3f && z < BladeZ + girth + .12f;
+            }
+            foreach (int i in bigs) if (items[i].state == S.Idle && Hit(items[i], Girth(items[i].kind))) return true;
+            for (int cz = At(me.z - 1.6f); cz <= At(me.z + 1.6f); cz++) for (int cx = At(me.x - 1.6f); cx <= At(me.x + 1.6f); cx++)
+                for (int j = head[cz * cells + cx]; j >= 0; j = next[j])
+                    if (items[j].state == S.Idle && !Locked(items[j]) && Hit(items[j], items[j].r * .5f)) return true;
+            return false;
+        }
+
+        /// <summary>Pushes a big thing ahead of Gobb.</summary>
+        void Shove(ref Item it, Vector3 me, Vector3 fwd, float speed, float dt, float lim)
+        {
+            float girth = Girth(it.kind), w = BladeW + girth * .8f, line = BladeZ + girth;
+            Vector3 right = new(fwd.z, 0, -fwd.x), d = it.pos - me; float x = d.x * right.x + d.z * right.z, z = d.x * fwd.x + d.z * fwd.z;
+            if (Mathf.Abs(x) >= w || z >= line + .12f || z <= TailZ - girth) return;
+            if (z > 0 && speed > .2f) pileNow += Heft(it.kind);
+            if (z >= line) return;
+            float step = (speed + 14) * dt;
+            if (z > -.3f) z = Mathf.MoveTowards(z, line, step); else x = Mathf.MoveTowards(x, w * (x < 0 ? -1 : 1), step);
+            Vector3 to = me + right * x + fwd * z; to.y = it.pos.y; Vector3 at = Fit(to, lim, girth);
+            if ((at - to).sqrMagnitude > .0001f) at = Fit(at + right * ((x < 0 ? -1 : 1) * step), lim, girth); // jammed: slides off sideways
+            it.pos = at; Wake(at, girth + .5f);
+        }
+        static Vector3 Fit(Vector3 p, float lim, float girth)
+        {
+            float y = p.y; lim -= girth;
+            p = Game.I.depot.KeepOut(new Vector3(Mathf.Clamp(p.x, -lim, lim), 0, Mathf.Clamp(p.z, -lim, lim)), .2f + girth); p.y = y; return p;
+        }
+
         void Update()
         {
             if (items == null) return;
             float dt = Time.deltaTime, time = Time.time;
             Vector3 cam = Game.I.player ? Game.I.player.transform.position : Vector3.zero;
-            Vector3 pv = Game.I.player ? Game.I.player.Velocity : Vector3.zero;
-            float lim = Game.I.Half - .5f;
+            Vector3 fwd = Game.I.player ? Game.I.player.transform.forward : Vector3.forward;
+            float push = Game.I.player ? Mathf.Max(0, Vector3.Dot(Game.I.player.Velocity, fwd)) : 0; pileNow = 0;
+            bool shove = Game.I.State == State.Playing && Game.I.player && !Game.I.player.Dead;
+            float lim = Game.I.Half - .12f;
             int live = 0;
             if (Layer < Layers - 1 && Game.I.State == State.Playing && !Game.I.player.Dead && LayerProgress(Layer) >= Game.I.cleanGoal) NextLayer();
             for (int l = 0; l < Layers; l++) lit[l] = Mathf.MoveTowards(lit[l], l <= Layer ? 1 : 0, dt * 1.6f);
-            float pull = Game.I.State == State.Playing && Layer == 0 ? Game.I.player.Reach * 1.3f : 0; pull *= pull;
+            float pull = Game.I.State == State.Playing && Layer == 0 && Game.I.player.Tool == 0 ? Game.I.player.Reach * 1.3f : 0; pull *= pull;
+            Simulate(dt, shove, cam, fwd, push, lim);
             for (int i = 0; i < items.Length; i++)
             {
                 ref Item it = ref items[i];
@@ -261,25 +517,15 @@ namespace Scrunch
                 Vector3 p = it.pos, s = Vector3.one * it.scale;
                 Quaternion rot = it.rot;
                 Vector4 col = it.col;
-                if (it.layer > 0 && lit[it.layer] < 1) col.w = Mathf.Lerp(.1f, col.w, lit[it.layer]); // locked trash looks buried in dirt
+                if (it.layer > 0 && lit[it.layer] < 1) col.w = Mathf.Lerp(.1f, col.w, lit[it.layer]); // locked trash is grey
                 switch (it.state)
                 {
                     case S.Idle:
-                        if (it.heap >= 0)
-                        {
-                            float want = it.lift + it.heapY * heapLeft[it.heap] / Mathf.Max(1, heapTotal[it.heap]);
-                            it.pos.y = Mathf.MoveTowards(it.pos.y, want, dt * 3);
-                        }
-                        p = it.pos;
-                        float ddx = p.x - cam.x, ddz = p.z - cam.z, dd = ddx * ddx + ddz * ddz;
-                        if (dd < .8f && !Big(it.kind) && !Locked(it))
-                        {
-                            // The robot shoves trash it can't swallow yet.
-                            it.pos.x = Mathf.Clamp(p.x + (ddx * 3 + pv.x * .5f) * dt * 2, -lim, lim);
-                            it.pos.z = Mathf.Clamp(p.z + (ddz * 3 + pv.z * .5f) * dt * 2, -lim, lim);
-                        }
-                        if (water) { p.y += Mathf.Sin(time * 1.7f + it.spin) * .07f - .03f; rot = Quaternion.Euler(Mathf.Sin(time * 1.3f + it.spin) * 8, 0, 0) * rot; }
-                        if (it.kind == Kind.Sludge || it.kind == Kind.Slime) { float w = 1 + Mathf.Sin(time * 2.2f + it.spin) * .1f; s = new Vector3(it.scale * w, it.scale / w, it.scale * w); }
+                        bool locked = Locked(it); // grey junk lies dead still until its layer opens
+                        float ddx = it.pos.x - cam.x, ddz = it.pos.z - cam.z, dd = ddx * ddx + ddz * ddz;
+                        p = Origin(it);
+                        if (water && !locked && it.pos.y < .05f && it.awake <= 0) { p.y += Mathf.Sin(time * 1.7f + it.spin) * .04f - .02f; rot = Quaternion.Euler(Mathf.Sin(time * 1.3f + it.spin) * 8, 0, 0) * rot; }
+                        if (!locked && (it.kind == Kind.Sludge || it.kind == Kind.Slime)) { float w = 1 + Mathf.Sin(time * 2.2f + it.spin) * .1f; s = new Vector3(it.scale * w, it.scale / w, it.scale * w); }
                         if (Big(it.kind))
                         {
                             if (it.t > 0)
@@ -299,7 +545,7 @@ namespace Scrunch
                             float w = (time - openedAt - new Vector2(p.x - openedFrom.x, p.z - openedFrom.z).magnitude * .05f) / .45f;
                             if (w > 0 && w < 1) p.y += Mathf.Sin(w * Mathf.PI) * .7f;
                         }
-                        if (it.golden) p.y += .15f + Mathf.Sin(time * 4 + it.spin) * .08f;
+                        if (it.golden && !locked) p.y += .15f + Mathf.Sin(time * 4 + it.spin) * .08f;
                         break;
                     case S.Falling:
                         it.t += dt;
@@ -307,7 +553,7 @@ namespace Scrunch
                         it.pos += it.vel * dt;
                         it.pos.x = Mathf.Clamp(it.pos.x, -lim, lim); it.pos.z = Mathf.Clamp(it.pos.z, -lim, lim);
                         rot = Quaternion.Euler(it.t * 300, it.t * 200, 0) * it.rot;
-                        if (it.pos.y <= 0) { it.pos.y = 0; it.vel = new Vector3(it.vel.x * .5f, -it.vel.y * .4f, it.vel.z * .5f); if (it.vel.y < 1) { it.state = S.Idle; it.t = 0; } }
+                        if (it.pos.y <= 0 || (it.t > .35f && it.vel.y < 0)) { it.pos.y = Mathf.Max(0, it.pos.y); Vector3 v = it.vel; it.state = S.Idle; it.t = 0; it.rot = rot; it.awake = 0; Rouse(i); it.vel = v; p = Origin(it); break; } // joins the pile
                         p = it.pos;
                         break;
                     case S.Sucked:
@@ -332,7 +578,7 @@ namespace Scrunch
                 }
                 batches[(int)it.kind].Add(Matrix4x4.TRS(p, rot, s), col);
             }
-            LiveCount = live;
+            LiveCount = live; Pile = Mathf.Lerp(Pile, pileNow, 1 - Mathf.Exp(-dt * 8));
             foreach (var b in batches) b.Flush();
         }
 

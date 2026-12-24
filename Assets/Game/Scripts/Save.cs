@@ -29,6 +29,7 @@ namespace Scrunch
             try { d = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key, "")); }
             catch (Exception e) { Debug.LogWarning("Save was unreadable, starting fresh: " + e.Message); }
             d ??= new SaveData();
+            Upgrades.Convert(d);
             if (d.up == null || d.up.Length != Upgrades.Count) Array.Resize(ref d.up, Upgrades.Count);
             d.stars ??= Array.Empty<int>();
             d.level = Mathf.Max(1, d.level);
@@ -51,25 +52,18 @@ namespace Scrunch
         static void ResetStatics() => _d = null;
     }
 
-    public enum Up { Reach, Suction, Press, Cargo, Speed, Blaster, FireRate, Armor, Value, Drones, Turrets }
+    public enum Up { Tools, Press, Cargo, Wheels }
 
     public static class Upgrades
     {
-        public const int Count = 11;
+        public const int Count = 4;
         public struct Info { public string name, desc, icon; public float cost, growth; public int max; }
         public static readonly Info[] All =
         {
-            new() { name = "Reach", desc = "Pull trash from further away", icon = "ring", cost = 25, growth = 1.45f, max = 18 },
-            new() { name = "Tool power", desc = "Collect more every second", icon = "swirl", cost = 20, growth = 1.42f, max = 25 },
-            new() { name = "Press", desc = "Crush faster", icon = "press", cost = 20, growth = 1.42f, max = 18 },
-            new() { name = "Cargo", desc = "Stack more blocks on the head", icon = "stack", cost = 20, growth = 1.4f, max = 25 },
-            new() { name = "Speed", desc = "Roll faster", icon = "bolt", cost = 30, growth = 1.5f, max = 14 },
-            new() { name = "Blaster", desc = "Hit raiders harder", icon = "star", cost = 25, growth = 1.42f, max = 60 },
-            new() { name = "Fire rate", desc = "Shoot more often", icon = "dots", cost = 35, growth = 1.5f, max = 16 },
-            new() { name = "Armor", desc = "More health", icon = "shield", cost = 25, growth = 1.42f, max = 60 },
-            new() { name = "Refinery", desc = "Blocks sell for more", icon = "coin", cost = 40, growth = 1.48f, max = 60 },
-            new() { name = "Drones", desc = "Helpers that earn while you're away", icon = "drone", cost = 250, growth = 4f, max = 5 },
-            new() { name = "Turrets", desc = "Guard the recycler", icon = "turret", cost = 200, growth = 4f, max = 4 },
+            new() { name = "Tools", desc = "Collect faster, from further away", icon = "magnet", cost = 30, growth = 1.45f, max = 20 },
+            new() { name = "Press", desc = "Press faster, blocks sell for more", icon = "press", cost = 30, growth = 1.45f, max = 30 },
+            new() { name = "Cargo", desc = "Stack more blocks on the head", icon = "stack", cost = 25, growth = 1.42f, max = 25 },
+            new() { name = "Wheels", desc = "Drive faster, more health, hit zombies harder", icon = "bolt", cost = 35, growth = 1.47f, max = 20 },
         };
         public static event Action Changed;
         public static int L(Up u) => Save.D.up[(int)u];
@@ -77,7 +71,7 @@ namespace Scrunch
         public static double Cost(Up u) => Math.Round(All[(int)u].cost * 1.5 * Math.Pow(All[(int)u].growth, L(u)));
         public static int Total { get { int s = 0; foreach (int i in Save.D.up) s += i; return s; } }
         /// <summary>Robot body tier, 0 to 4. The robot visibly grows with it.</summary>
-        public static int Tier => Mathf.Min(4, Total / 20);
+        public static int Tier => Mathf.Min(4, Total / 10);
 
         public static bool Buy(Up u)
         {
@@ -88,16 +82,29 @@ namespace Scrunch
             Changed?.Invoke();
             return true;
         }
-        public static float Reach => 2.3f + .125f * L(Up.Reach);
-        public static float Rate => 11 + 4.5f * L(Up.Suction);
-        public static float Power => 6 * Mathf.Pow(1.25f, L(Up.Suction));
-        public static float PressTime => Mathf.Max(.7f, 1.3f * Mathf.Pow(.94f, L(Up.Press)));
-        public static int Cargo => 5 + L(Up.Cargo);
-        public static float Speed => 5.2f + .24f * L(Up.Speed);
-        public static float Damage => 4 * Mathf.Pow(1.27f, L(Up.Blaster));
-        public static float FireRate => 1.8f + .22f * L(Up.FireRate);
-        public static float Health => 60 * Mathf.Pow(1.22f, L(Up.Armor));
-        public static float Value => 1 + .15f * L(Up.Value);
+        public static float Reach => 2.3f + .125f * L(Up.Tools);
+        public static float Rate => 18 + 7f * L(Up.Tools);
+        public static float Power => 6 * Mathf.Pow(1.25f, L(Up.Tools));
+        public static float PressTime => Mathf.Max(1f, 1.9f * Mathf.Pow(.95f, L(Up.Press)));
+        public static float Value => 1 + .15f * L(Up.Press);
+        public static int Cargo => 8 + L(Up.Cargo);
+        public static float Speed => 5.2f + .2f * L(Up.Wheels);
+        public static float Health => 100 + 15 * L(Up.Wheels);
+        /// <summary>Damage of driving into a zombie. Small ones have 1 health, brutes 3 or more.</summary>
+        public static float Ram => 1 + .2f * L(Up.Wheels);
+
+        /// <summary>Saves from before there were only four upgrades: keeps the matching levels and refunds the coins spent on the rest.</summary>
+        public static void Convert(SaveData d)
+        {
+            if (d.up == null || d.up.Length != 11) return;
+            // Old order: reach, suction, press, cargo, speed, blaster, fire rate, armor, refinery, drones, turrets.
+            float[] cost = { 25, 20, 20, 20, 30, 25, 35, 25, 40, 250, 200 }, growth = { 1.45f, 1.42f, 1.42f, 1.4f, 1.5f, 1.42f, 1.5f, 1.42f, 1.48f, 4, 4 };
+            int[] old = d.up; int tools = old[0] > old[1] ? 0 : 1;
+            for (int i = 0; i < old.Length; i++)
+                if (i != tools && i != 2 && i != 3 && i != 4)
+                    for (int l = 0; l < old[i]; l++) d.coins += Math.Round(cost[i] * 1.5 * Math.Pow(growth[i], l));
+            d.up = new[] { old[tools], old[2], old[3], old[4] };
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Changed = null;

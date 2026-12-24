@@ -77,7 +77,7 @@ namespace Scrunch.EditorTools
             EditorUtility.SetDirty(v); return v;
         }
 
-        static Raid R(float at, int c, int b = 0, int z = 0) => new() { atProgress = at, crabs = c, bruisers = b, zappers = z };
+        static Raid R(float at, int c, int b = 0, int z = 0) => new() { atProgress = at, walkers = c, brutes = b, runners = z };
         static void MakeLevels()
         {
             L(1, "Sunny Cove", Place.Earth, false, 9.5f, 660, 0, 4, "Gobb's first day. Eat trash, press pucks, sell them.").firstLayer = 2;

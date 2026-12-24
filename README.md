@@ -1,17 +1,18 @@
 # Scrunch
 
 Arcade-idle mobile game (portrait, Unity 6000.0.74f1, URP). Gobb, an upright box robot, opens its front mouth to
-swallow trash, shuts it to press a block, tosses the block onto its head, sells the blocks, upgrades itself and fights off raiders. Earth, then the Moon, then Mars.
+swallow trash, shuts it to press a block, tosses the block onto its head, sells the blocks (each one a bale of what was pressed: iron, plastic or sludge) at its base, upgrades itself and drives over zombies. Earth, then the Moon, then Mars.
 
 Open `Assets/Game/Scenes/Scrunch.unity` and press Play. Drag (or WASD / gamepad) to move; everything else is automatic.
 
 ## Sorting (branch `feature/trash-sorting`)
 
 Trash lies in three stacked layers, and each needs its own tool: **iron** (magnet), then **plastic and paper** (vacuum),
-then **gunk** (scrubber). A layer unlocks when 97% of the one above is gone (`Clean Goal` on the Game object). The ground
-turns green only where gunk has been removed. Layer contents are in `TrashField.Build`, tool models in `PlayerBot.Dress`.
+then **gunk** (scrubber). Gobb wears one tool at a time and swaps it at the base, on the pad of the matching machine:
+shredder (magnet), plastic cleaner (vacuum), gunk cleaner (scrubber). Each machine also buys its own kind of block. A layer unlocks when 97% of the one above is gone (`Clean Goal` on the Game object). The ground
+turns green only where gunk has been removed. Layer contents are in `TrashField.Build`, tool models in `Tools` (`Depot.cs`).
 
-Only the trash that the current tool can collect is in colour; the rest looks buried in dirt. **Prototype:** this branch
+Only the trash that the current tool can collect is in colour; the rest is grey and lies still. **Prototype:** this branch
 plays levels 1 to 3 only, adding one tool per level (gunk, then plastic, then iron). Set `Levels.Prototype` to 0 in
 `LevelDef.cs` for all ten levels and the endless ones.
 
@@ -22,9 +23,14 @@ plays levels 1 to 3 only, adding one tool per level (gunk, then plastic, then ir
 | Levels 1-10 | `Assets/Game/Resources/Levels` (edit in the Inspector; add `Level 11` to extend the designed set) |
 | Endless levels | `LevelGenerator` in `Scripts/LevelDef.cs` (same number, same level) |
 | Upgrade prices and strength | `Upgrades` in `Scripts/Save.cs` |
-| Pay and enemy toughness per level | `Levels.Pay`, `Levels.Tough` in `Scripts/LevelDef.cs` |
+| Pay per level | `Levels.Pay` in `Scripts/LevelDef.cs` |
+| The base, its machines and tool pads | `Scripts/Depot.cs` |
+| How junk piles up (friction, mound height) | `Grip`, `PileTop` in `Scripts/TrashField.cs` |
+| How junk is pushed, and how much the mound and the stack slow Gobb | `TrashField.Step`, `PlayerBot.Pace` |
+| How much junk every level gets | `TrashField.Junk` (multiplies each level's Small Trash) |
+| Pressed blocks (iron, plastic, sludge) | `Scripts/Blocks.cs`; what the press squeezes out (iron dust, dust, water) is `PlayerBot.Squish` |
 | Colours and planets | `Scripts/Palette.cs` |
-| Enemies and bosses | `Scripts/Raids.cs` |
+| Zombies, hordes and the boss | `Scripts/Raids.cs` |
 | Ads, analytics, IAP (ZKit) | `Scripts/Services.cs`, the only file that calls ZKit |
 | Rebuild the scene and materials | menu `Scrunch > Rebuild Scene` (never overwrites levels) |
 
@@ -39,7 +45,7 @@ grants rewarded ads for free.
 2. `BlackCandy > ZKit > Install Packages`
 3. `BlackCandy > ZKit > Settings`: enter the keys, then `Setup Credentials`.
 
-Ad placements: `WinDouble` and `OfflineDouble` (rewarded), `LevelEnd` (interstitial, from level 4).
+Ad placements: `WinDouble` (rewarded), `LevelEnd` (interstitial, from level 4).
 
 ## Building
 

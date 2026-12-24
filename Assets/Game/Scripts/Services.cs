@@ -24,7 +24,6 @@ namespace Scrunch
         public static void Between(Action next) { if (Game.Level > 3) ZKit.ShowInterstitial("LevelEnd", () => next()); else next(); }
         public static void LevelStart(int n) => ZKit.NotifyLevelStarted(n);
         public static void LevelWin(int n) => ZKit.NotifyLevelCompleted(n);
-        public static void LevelFail(int n) => ZKit.NotifyLevelFailed(n, "recycler_destroyed");
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => started = false;
     }
 }

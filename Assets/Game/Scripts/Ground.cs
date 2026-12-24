@@ -93,12 +93,11 @@ namespace Scrunch
             for (int i = 0; i < m.Count; i++) floraBatch[i] = new Batch(m[i], false);
             Color[] pick = { Palette.Rose, Palette.Sun, Palette.White, Palette.Sky, Palette.Grape, Palette.Coral };
             plants = new Plant[(int)(half * half * (d.water ? .3f : d.place == Place.Earth ? 1.5f : .8f))];
-            Vector3 home = Game.HomeFor(d);
             for (int i = 0; i < plants.Length; i++)
             {
                 float l = half - .7f;
                 var p = new Vector3((float)(r.NextDouble() * 2 - 1) * l, 0, (float)(r.NextDouble() * 2 - 1) * l);
-                if ((p - home).sqrMagnitude < 9) p = new Vector3(l, 0, p.z);
+                if (Depot.Inside(d, p, .4f)) p.z = -p.z;
                 plants[i] = new Plant { pos = p, yaw = (float)r.NextDouble() * 360, scale = .7f + (float)r.NextDouble() * .7f, kind = r.Next(m.Count), col = pick[r.Next(pick.Length)].Lin() };
                 // Living things stay close to their own colour, so they never read as litter.
                 bool flower = d.place == Place.Earth && !d.water && plants[i].kind == 0;

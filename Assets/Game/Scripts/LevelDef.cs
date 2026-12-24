@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Scrunch
 {
@@ -7,8 +8,9 @@ namespace Scrunch
     public struct Raid
     {
         [Range(0, 1)] public float atProgress;
-        public int crabs, bruisers, zappers;
-        public int Total => crabs + bruisers + zappers;
+        [FormerlySerializedAs("crabs")] public int walkers;
+        [FormerlySerializedAs("bruisers")] public int brutes;
+        [FormerlySerializedAs("zappers")] public int runners;
     }
 
     /// <summary>One level. The first ten are assets in Resources/Levels; later ones come from <see cref="LevelGenerator"/>.</summary>
@@ -57,7 +59,7 @@ namespace Scrunch
             {
                 int budget = 14 + (int)(hard * 14) + i * 3;
                 int zap = r.Next(0, 1 + budget / 3), bru = r.Next(0, 1 + budget / 3);
-                d.raids[i] = new Raid { atProgress = (i + 1f) / (raids + 1f) - .08f, zappers = zap, bruisers = bru, crabs = budget - zap - bru };
+                d.raids[i] = new Raid { atProgress = (i + 1f) / (raids + 1f) - .08f, runners = zap, brutes = bru, walkers = budget - zap - bru };
             }
             d.intro = "A freshly scanned mess. Every one of these is new.";
             return d;
@@ -83,8 +85,7 @@ namespace Scrunch
             }
         }
         public static LevelDef Get(int number) => number <= All.Length ? All[number - 1] : LevelGenerator.Make(number);
-        /// <summary>Coin value multiplier and enemy toughness for a level number.</summary>
+        /// <summary>Coin value multiplier for a level number.</summary>
         public static float Pay(int n) => Mathf.Pow(1.35f, Mathf.Min(n, 10) - 1) * Mathf.Pow(1.18f, Mathf.Max(0, n - 10));
-        public static float Tough(int n) => Mathf.Pow(1.5f, Mathf.Min(n, 10) - 1) * Mathf.Pow(1.2f, Mathf.Max(0, n - 10));
     }
 }

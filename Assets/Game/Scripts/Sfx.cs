@@ -31,7 +31,7 @@ namespace Scrunch
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            bool quiet = Game.I.State == State.Paused || Game.I.State == State.Lost;
+            bool quiet = Game.I.State == State.Paused;
             duck = Mathf.MoveTowards(duck, quiet ? .4f : 1, dt * 3);
             music.volume = Save.D.music * .3f * duck;
             suck.volume = Mathf.MoveTowards(suck.volume, quiet || Game.I.State == State.Title ? 0 : suckVol * Save.D.sfx, dt);
@@ -68,19 +68,17 @@ namespace Scrunch
             Add("clack", .06f, t => (Sin(t * 1250) * .5f + Sin(t * 1900) * .3f) * Exp(t, 75));
             Add("coin", .26f, t => (t < .06f ? Sin(t * 988) : Sin(t * 1319)) * Exp(Mathf.Max(0, t - .06f), 13) * .45f + Sin(t * 2637) * Exp(t, 26) * .12f);
             Add("break", .5f, t => LP(.6f) * Exp(t, 8) * 1.1f + Sweep(t, 240, 40, .5f) * Exp(t, 7) + Sin(t * 1730) * Exp(t, 18) * .2f);
-            Add("laser", .14f, t => Mathf.Sign(Sweep(t, 1500, 380, .14f)) * Exp(t, 22) * .32f);
-            Add("zap", .25f, t => (Mathf.Sign(Sweep(t, 320, 700, .25f)) * .3f + LP(.7f) * .3f) * Exp(t, 11));
             Add("clank", .2f, t => (Sin(t * 620) + Sin(t * 1370) * .6f + Sin(t * 2210) * .4f) * Exp(t, 26) * .4f);
             Add("hurt", .28f, t => Mathf.Sign(Sweep(t, 330, 110, .28f)) * Exp(t, 11) * .4f + LP(.3f) * Exp(t, 20) * .6f);
             Add("thud", .4f, t => Sweep(t, 130, 38, .4f) * Exp(t, 9) + LP(.12f) * Exp(t, 13) * 1.6f);
             Add("boom", .9f, t => LP(.16f * Exp(t, 2) + .02f) * Exp(t, 4.2f) * 3f + Sweep(t, 110, 28, .9f) * Exp(t, 5));
             Add("alarm", 1.4f, t => Mathf.Sign(Sin(t * (t % .7f < .35f ? 587 : 440))) * .2f * Mathf.Min(1, (1.4f - t) * 5));
+            Add("groan", .8f, t => { float w = 92 + 14 * Sin(t * 1.3f); return (Sin(t * w) + .6f * Sin(t * w * 2.02f) + .35f * Sin(t * w * 3.1f) * Sin(t * 23)) * Mathf.Sin(Mathf.Clamp01(t / .8f) * Mathf.PI) * .4f + LP(.1f) * .3f * Exp(t, 3); });
             Add("deny", .18f, t => Mathf.Sign(Sin(t * 165)) * .22f);
             Add("click", .05f, t => Sin(t * 720) * Exp(t, 85) * .7f);
             Add("buy", .34f, t => (Sin(t * (t < .08f ? 659 : t < .16f ? 880 : 1175))) * .4f * Exp(t % .08f + (t > .16f ? t - .16f : 0), 10));
             float Note(float t, float at, float hz, float k) => t < at ? 0 : (Sin((t - at) * hz) + Sin((t - at) * hz * 2) * .35f) * Exp(t - at, k) * .32f;
             Add("sting", 1f, t => Note(t, 0, 523, 7) + Note(t, .11f, 659, 7) + Note(t, .22f, 784, 6) + Note(t, .33f, 1047, 4.5f));
-            Add("lose", 1.1f, t => Note(t, 0, 440, 6) + Note(t, .2f, 392, 6) + Note(t, .4f, 311, 3.5f));
             // Suction: airy noise with a hum; the ends are cross-faded so it loops cleanly.
             {
                 int n = SR * 2; var d = new float[n + SR / 4]; float a = 0, b = 0;
