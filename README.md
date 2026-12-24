@@ -1,7 +1,7 @@
 # Scrunch
 
-Arcade-idle mobile game (portrait, Unity 6000.0.74f1, URP). Gobb, an egg-shaped robot on a ball, swallows trash,
-presses it into hex pucks, sells them, upgrades itself and fights off raiders. Earth, then the Moon, then Mars.
+Arcade-idle mobile game (portrait, Unity 6000.0.74f1, URP). Gobb, a square toy-truck robot, swallows trash in
+front, presses it into blocks in an open bin behind, stacks them on its head, sells them, upgrades itself and fights off raiders. Earth, then the Moon, then Mars.
 
 Open `Assets/Game/Scenes/Scrunch.unity` and press Play. Drag (or WASD / gamepad) to move; everything else is automatic.
 

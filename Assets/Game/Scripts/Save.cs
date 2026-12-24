@@ -62,12 +62,12 @@ namespace Scrunch
             new() { name = "Reach", desc = "Pull trash from further away", icon = "ring", cost = 25, growth = 1.45f, max = 18 },
             new() { name = "Tool power", desc = "Collect more every second", icon = "swirl", cost = 20, growth = 1.42f, max = 25 },
             new() { name = "Press", desc = "Crush faster", icon = "press", cost = 20, growth = 1.42f, max = 18 },
-            new() { name = "Cargo", desc = "Carry more scrap pucks", icon = "stack", cost = 20, growth = 1.4f, max = 25 },
+            new() { name = "Cargo", desc = "Stack more blocks on the head", icon = "stack", cost = 20, growth = 1.4f, max = 25 },
             new() { name = "Speed", desc = "Roll faster", icon = "bolt", cost = 30, growth = 1.5f, max = 14 },
             new() { name = "Blaster", desc = "Hit raiders harder", icon = "star", cost = 25, growth = 1.42f, max = 60 },
             new() { name = "Fire rate", desc = "Shoot more often", icon = "dots", cost = 35, growth = 1.5f, max = 16 },
             new() { name = "Armor", desc = "More health", icon = "shield", cost = 25, growth = 1.42f, max = 60 },
-            new() { name = "Refinery", desc = "Pucks sell for more", icon = "coin", cost = 40, growth = 1.48f, max = 60 },
+            new() { name = "Refinery", desc = "Blocks sell for more", icon = "coin", cost = 40, growth = 1.48f, max = 60 },
             new() { name = "Drones", desc = "Helpers that earn while you're away", icon = "drone", cost = 250, growth = 4f, max = 5 },
             new() { name = "Turrets", desc = "Guard the recycler", icon = "turret", cost = 200, growth = 4f, max = 4 },
         };
@@ -91,8 +91,8 @@ namespace Scrunch
         public static float Reach => 2.3f + .125f * L(Up.Reach);
         public static float Rate => 11 + 4.5f * L(Up.Suction);
         public static float Power => 6 * Mathf.Pow(1.25f, L(Up.Suction));
-        public static float PressTime => Mathf.Max(.09f, .6f * Mathf.Pow(.88f, L(Up.Press)));
-        public static int Cargo => 8 + 2 * L(Up.Cargo);
+        public static float PressTime => Mathf.Max(.4f, 1.15f * Mathf.Pow(.93f, L(Up.Press)));
+        public static int Cargo => 5 + L(Up.Cargo);
         public static float Speed => 5.2f + .24f * L(Up.Speed);
         public static float Damage => 4 * Mathf.Pow(1.27f, L(Up.Blaster));
         public static float FireRate => 1.8f + .22f * L(Up.FireRate);

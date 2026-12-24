@@ -216,13 +216,13 @@ namespace Scrunch
             goalPic.texture = Snapshot(lay);
             pct.text = "COLLECT <color=#D9553B>" + Game.LayerNames[lay] + "</color>\n" + Mathf.FloorToInt(Mathf.Clamp01(shownBar[lay] + .002f) * 100) + "%";
             bool od = g.player.OverdriveLeft > 0; Fill(odFill, od ? g.player.OverdriveLeft / 7 : g.player.Overdrive); odFill.color = od ? Color.Lerp(Palette.Lime, Palette.White, Mathf.PingPong(Time.unscaledTime * 6, 1)) : Palette.Lime;
-            int cap = Upgrades.Cargo; Fill(cargoFill, (g.player.PuckCount + Mathf.Min(1, g.player.Hopper / (float)PlayerBot.PerPuck) * .99f) / cap); cargo.text = g.player.Full ? "FULL - SELL!" : "PUCKS " + g.player.PuckCount + "/" + cap; cargoFill.color = g.player.Full ? Palette.Rose : Palette.Coral;
+            int cap = Upgrades.Cargo; Fill(cargoFill, (g.player.PuckCount + Mathf.Min(1, g.player.Hopper / (float)PlayerBot.PerPuck) * .99f) / cap); cargo.text = g.player.Full ? "FULL - SELL!" : "BLOCKS " + g.player.PuckCount + "/" + cap; cargoFill.color = g.player.Full ? Palette.Rose : Palette.Coral;
             bool hurt = g.raids.Active || g.player.Hp < g.player.MaxHp - .5f; if (hpBox.gameObject.activeSelf != hurt) hpBox.gameObject.SetActive(hurt); Fill(hpFill, g.player.Hp / g.player.MaxHp);
             bool bo = g.raids.Boss; if (bossBox.gameObject.activeSelf != bo) { bossBox.gameObject.SetActive(bo); bossName.text = g.Def.bossName.ToUpper(); } if (bo) Fill(bossFill, g.raids.Boss.Hp / g.raids.Boss.MaxHp);
             bool dh = !bo && (g.raids.Active || g.depot.Hp < g.depot.MaxHp); if (dhpBox.gameObject.activeSelf != dh) dhpBox.gameObject.SetActive(dh); Fill(dhpFill, g.depot.Hp / g.depot.MaxHp);
             bool afford = false; for (int i = 0; i < Upgrades.Count; i++) if (!Upgrades.Maxed((Up)i) && Save.D.coins >= Upgrades.Cost((Up)i)) afford = true;
             upDot.gameObject.SetActive(afford); upBtn.localScale = Vector3.one * (afford ? 1 + Mathf.Sin(Time.unscaledTime * 5) * .03f : 1);
-            string h = Save.D.tutorial switch { 0 => lay == 2 ? "Drag to roll and wipe up the gunk!" : "Drag to roll. Collect the colorful trash!", 1 => "Bring the pressed pucks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
+            string h = Save.D.tutorial switch { 0 => lay == 2 ? "Drag to roll and wipe up the gunk!" : "Drag to roll. Collect the colorful trash!", 1 => "Bring the pressed blocks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
             if (g.State != State.Playing || panel) h = null;
             if (hintBox.gameObject.activeSelf != (h != null)) hintBox.gameObject.SetActive(h != null); if (h != null) { hint.text = h; hintBox.localScale = Vector3.one * (1 + Mathf.Sin(Time.unscaledTime * 3) * .015f); }
         }

@@ -105,7 +105,7 @@ namespace Scrunch
             if (!ui.IntroduceTool(l)) ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
             sfx.Play("sting", .9f, 1 + l * .12f); fx.Shake(.4f); fx.Confetti(player.transform.position + Vector3.up);
         }
-        public void OnPuck() { if (Save.D.tutorial == 0 && player.PuckCount >= 4) Save.D.tutorial = 1; }
+        public void OnPuck() { if (Save.D.tutorial == 0 && player.PuckCount >= 3) Save.D.tutorial = 1; }
         public void Pause(bool on)
         {
             if (on && (State == State.Playing || State == State.Finishing)) { beforePause = State; State = State.Paused; }
@@ -132,7 +132,7 @@ namespace Scrunch
             bool title = State == State.Title;
             camK = dt > 10 ? (title ? 0 : 1) : Mathf.MoveTowards(camK, title ? 0 : 1, dt / 1.1f);
             float k = Mathf.SmoothStep(0, 1, camK), a = Time.unscaledTime * .09f, far = 1 + (player.Reach - 2.3f) * .11f + (raids.Boss ? .18f : 0);
-            Vector3 close = new Vector3(4.2f + Mathf.Sin(a * 3) * .7f, 2.2f, -3.6f), wide = new Vector3(0, 15.5f, -10.5f) * far;
+            Vector3 close = new Vector3(5f + Mathf.Sin(a * 3) * .7f, 2.9f, -4.2f), wide = new Vector3(0, 11.8f, -8.8f) * far;
             follow.FollowOffset = Vector3.Lerp(follow.FollowOffset, Vector3.Lerp(close, wide, k), dt > 10 ? 1 : Mathf.Clamp01(dt * 5));
             Vector3 look = Vector3.Lerp(new Vector3(0, 1.1f, 0), new Vector3(0, 0, .8f), k);
             cam.transform.rotation = Quaternion.LookRotation(look - follow.FollowOffset);

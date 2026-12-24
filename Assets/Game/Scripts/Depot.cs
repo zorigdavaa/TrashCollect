@@ -30,7 +30,7 @@ namespace Scrunch
             fan = new MeshKit().Box(Vector3.zero, new(1.1f, .06f, .18f), Palette.Steel).Box(Vector3.zero, new(.18f, .06f, 1.1f), Palette.Steel).Spawn("Grinder", transform, new(0, 2.12f, 0)).transform;
             top.localRotation = Quaternion.Euler(0, 180, 0);
             skins = GetComponentsInChildren<MeshRenderer>();
-            puck = new Batch(new MeshKit().Cyl(new(0, 0, 0), .27f, .27f, .15f, Color.white, default, 6).Build("Sold puck"));
+            puck = new Batch(PlayerBot.BlockMesh());
             Turrets();
             Upgrades.Changed += Turrets;
         }
