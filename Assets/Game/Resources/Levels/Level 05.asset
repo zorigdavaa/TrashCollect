@@ -22,13 +22,13 @@ MonoBehaviour:
   heaps: 7
   raids:
   - atProgress: 0.3
-    crabs: 5
-    bruisers: 1
+    crabs: 8
+    bruisers: 2
     zappers: 0
   - atProgress: 0.68
-    crabs: 5
-    bruisers: 1
-    zappers: 2
+    crabs: 8
+    bruisers: 2
+    zappers: 3
   boss: 1
   bossName: Baron Clank
   intro: Baron Clank runs this harbor. Not for long.

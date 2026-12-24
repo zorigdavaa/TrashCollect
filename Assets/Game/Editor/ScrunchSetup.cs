@@ -82,14 +82,14 @@ namespace Scrunch.EditorTools
         {
             L(1, "Sunny Cove", Place.Earth, false, 9.5f, 660, 0, 4, "Gobb's first day. Eat trash, press pucks, sell them.");
             L(2, "Picnic Park", Place.Earth, false, 11, 1040, 5, 6, "Big junk takes longer. Keep it in the ring until it bursts.", R(.5f, 3));
-            L(3, "Murky Lagoon", Place.Earth, true, 11.5f, 1240, 4, 5, "Pump the sludge out and the water turns blue again.", R(.35f, 4), R(.72f, 4, 0, 1));
-            L(4, "Rust Yard", Place.Earth, false, 12.5f, 1610, 14, 8, "Fridges, cars and raiders who think they own them.", R(.3f, 5), R(.65f, 4, 2));
-            L(5, "Oil Harbor", Place.Earth, true, 13, 1790, 9, 7, "Baron Clank runs this harbor. Not for long.", R(.3f, 5, 1), R(.68f, 5, 1, 2)).boss = true;
-            L(6, "Crater Camp", Place.Moon, false, 13, 1840, 10, 8, "Low gravity, high piles.", R(.3f, 6, 0, 2), R(.65f, 5, 3));
-            L(7, "Satellite Graveyard", Place.Moon, false, 14, 2190, 18, 9, "Everything that ever stopped answering landed here.", R(.25f, 6, 2), R(.5f, 5, 1, 4), R(.78f, 8, 2, 1));
-            L(8, "Red Dunes", Place.Mars, false, 14.5f, 2480, 14, 12, "First stop on Mars: a very big sandbox.", R(.25f, 7, 2, 1), R(.5f, 6, 3, 2), R(.8f, 10, 2, 2));
-            L(9, "Frozen Canal", Place.Mars, true, 14.5f, 2540, 12, 8, "Ancient water under a modern mess.", R(.25f, 8, 2, 2), R(.5f, 7, 3, 3), R(.8f, 10, 3, 3));
-            var x = L(10, "Fort Clank", Place.Mars, false, 15.5f, 3030, 20, 13, "The Baron rebuilt himself. Return the favor.", R(.2f, 8, 3, 2), R(.45f, 8, 3, 4), R(.75f, 12, 4, 3)); x.boss = true; x.bossName = "Baron Clank Mk II"; EditorUtility.SetDirty(x);
+            L(3, "Murky Lagoon", Place.Earth, true, 11.5f, 1240, 4, 5, "Pump the sludge out and the water turns blue again.", R(.35f, 6), R(.72f, 6, 0, 2));
+            L(4, "Rust Yard", Place.Earth, false, 12.5f, 1610, 14, 8, "Fridges, cars and raiders who think they own them.", R(.3f, 8), R(.65f, 6, 3));
+            L(5, "Oil Harbor", Place.Earth, true, 13, 1790, 9, 7, "Baron Clank runs this harbor. Not for long.", R(.3f, 8, 2), R(.68f, 8, 2, 3)).boss = true;
+            L(6, "Crater Camp", Place.Moon, false, 13, 1840, 10, 8, "Low gravity, high piles.", R(.3f, 9, 0, 3), R(.65f, 8, 5));
+            L(7, "Satellite Graveyard", Place.Moon, false, 14, 2190, 18, 9, "Everything that ever stopped answering landed here.", R(.25f, 9, 3), R(.5f, 8, 2, 6), R(.78f, 12, 3, 2));
+            L(8, "Red Dunes", Place.Mars, false, 14.5f, 2480, 14, 12, "First stop on Mars: a very big sandbox.", R(.25f, 11, 3, 2), R(.5f, 9, 5, 3), R(.8f, 15, 3, 3));
+            L(9, "Frozen Canal", Place.Mars, true, 14.5f, 2540, 12, 8, "Ancient water under a modern mess.", R(.25f, 12, 3, 3), R(.5f, 11, 5, 5), R(.8f, 15, 5, 5));
+            var x = L(10, "Fort Clank", Place.Mars, false, 15.5f, 3030, 20, 13, "The Baron rebuilt himself. Return the favor.", R(.2f, 12, 5, 3), R(.45f, 12, 5, 6), R(.75f, 18, 6, 5)); x.boss = true; x.bossName = "Baron Clank Mk II"; EditorUtility.SetDirty(x);
         }
         static LevelDef L(int n, string t, Place p, bool water, float half, int small, int big, int heaps, string intro, params Raid[] raids)
         {

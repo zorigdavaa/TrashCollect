@@ -54,7 +54,7 @@ namespace Scrunch
             d.raids = new Raid[raids];
             for (int i = 0; i < raids; i++)
             {
-                int budget = 4 + (int)(hard * 6) + i;
+                int budget = 14 + (int)(hard * 14) + i * 3;
                 int zap = r.Next(0, 1 + budget / 3), bru = r.Next(0, 1 + budget / 3);
                 d.raids[i] = new Raid { atProgress = (i + 1f) / (raids + 1f) - .08f, zappers = zap, bruisers = bru, crabs = budget - zap - bru };
             }

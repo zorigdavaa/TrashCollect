@@ -22,17 +22,17 @@ MonoBehaviour:
   heaps: 8
   raids:
   - atProgress: 0.25
-    crabs: 8
-    bruisers: 2
-    zappers: 2
+    crabs: 12
+    bruisers: 3
+    zappers: 3
   - atProgress: 0.5
-    crabs: 7
-    bruisers: 3
-    zappers: 3
+    crabs: 11
+    bruisers: 5
+    zappers: 5
   - atProgress: 0.8
-    crabs: 10
-    bruisers: 3
-    zappers: 3
+    crabs: 15
+    bruisers: 5
+    zappers: 5
   boss: 0
   bossName: Baron Clank
   intro: Ancient water under a modern mess.

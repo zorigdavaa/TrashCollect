@@ -114,8 +114,8 @@ namespace Scrunch
         {
             kind = k; mpb = new MaterialPropertyBlock(); bob = Random.value * 6;
             float tough = Levels.Tough(Game.Level);
-            MaxHp = Hp = (k == Foe.Crab ? 14 : k == Foe.Bruiser ? 48 : k == Foe.Zapper ? 24 : 620) * tough;
-            dmg = (k == Foe.Crab ? 3 : k == Foe.Bruiser ? 12 : k == Foe.Zapper ? 8 : 16) * Mathf.Pow(1.2f, Mathf.Min(Game.Level, 40) - 1);
+            MaxHp = Hp = (k == Foe.Crab ? 30 : k == Foe.Bruiser ? 105 : k == Foe.Zapper ? 50 : 1400) * tough;
+            dmg = (k == Foe.Crab ? 4.5f : k == Foe.Bruiser ? 12 : k == Foe.Zapper ? 8 : 16) * Mathf.Pow(1.2f, Mathf.Min(Game.Level, 40) - 1);
             speed = k == Foe.Crab ? 2.7f : k == Foe.Bruiser ? 2.9f : k == Foe.Zapper ? 3.3f : 2.7f;
             drop = 1 + Random.value * .6f; atk = 1; atk2 = 5;
             model = new GameObject("Model").transform; model.SetParent(transform, false);
@@ -157,7 +157,7 @@ namespace Scrunch
         public void Hurt(float d)
         {
             if (Hp <= 0) return;
-            Hp -= d; flash = 1;
+            Hp -= d; if (flash <= 0) flash = kind == Foe.Boss ? .3f : 1;
             if (bar) bar.gameObject.SetActive(true);
             Game.I.sfx.Play("clank", .35f, Random.Range(1f, 1.4f));
             if (Hp <= 0) Die(false);

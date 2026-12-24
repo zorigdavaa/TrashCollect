@@ -68,7 +68,7 @@ namespace Scrunch
             new() { name = "Fire rate", desc = "Shoot more often", icon = "dots", cost = 35, growth = 1.5f, max = 16 },
             new() { name = "Armor", desc = "More health", icon = "shield", cost = 25, growth = 1.42f, max = 60 },
             new() { name = "Refinery", desc = "Pucks sell for more", icon = "coin", cost = 40, growth = 1.48f, max = 60 },
-            new() { name = "Drones", desc = "Helpers that also earn while you are away", icon = "drone", cost = 250, growth = 4f, max = 5 },
+            new() { name = "Drones", desc = "Helpers that earn while you're away", icon = "drone", cost = 250, growth = 4f, max = 5 },
             new() { name = "Turrets", desc = "Guard the recycler", icon = "turret", cost = 200, growth = 4f, max = 4 },
         };
         public static event Action Changed;

@@ -85,7 +85,7 @@ namespace Scrunch
             sinceEat = 0; combo++;
             squash = Mathf.Min(1, squash + .12f);
             Save.D.crushed++;
-            if (OverdriveLeft <= 0) { Overdrive += 1f / (170 + 24 * Upgrades.L(Up.Suction)); if (Overdrive >= 1) { Overdrive = 0; OverdriveLeft = 7; Game.I.sfx.Play("sting", .8f, 1.2f); Game.I.ui.Banner("OVERDRIVE!", "Suck up everything", Palette.Lime); Game.I.fx.Shake(.4f); } }
+            if (OverdriveLeft <= 0 && Game.I.State == State.Playing) { Overdrive += 1f / (170 + 24 * Upgrades.L(Up.Suction)); if (Overdrive >= 1) { Overdrive = 0; OverdriveLeft = 7; Game.I.sfx.Play("sting", .8f, 1.2f); Game.I.fx.Text(transform.position + Vector3.up * 2.4f, "OVERDRIVE!", Palette.Lime, 1.5f); Game.I.fx.Shake(.4f); } }
             if (popT <= 0)
             {
                 popT = .042f;

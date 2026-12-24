@@ -163,7 +163,7 @@ namespace Scrunch
         }
         public void Banner(string a, string b, Color c)
         {
-            banner.text = a; banner.color = c; bannerSub.text = b; bannerT = 1.9f; flashImg.color = c.A(.35f);
+            banner.text = a; banner.color = c; bannerSub.text = b; bannerT = 1.9f; flashImg.color = c.A(.2f);
             if (bannerCo != null) StopCoroutine(bannerCo); bannerCo = StartCoroutine(BannerRun());
         }
         IEnumerator BannerRun()

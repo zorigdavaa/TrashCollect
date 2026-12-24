@@ -22,17 +22,17 @@ MonoBehaviour:
   heaps: 13
   raids:
   - atProgress: 0.2
-    crabs: 8
-    bruisers: 3
-    zappers: 2
-  - atProgress: 0.45
-    crabs: 8
-    bruisers: 3
-    zappers: 4
-  - atProgress: 0.75
     crabs: 12
-    bruisers: 4
+    bruisers: 5
     zappers: 3
+  - atProgress: 0.45
+    crabs: 12
+    bruisers: 5
+    zappers: 6
+  - atProgress: 0.75
+    crabs: 18
+    bruisers: 6
+    zappers: 5
   boss: 1
   bossName: Baron Clank Mk II
   intro: The Baron rebuilt himself. Return the favor.

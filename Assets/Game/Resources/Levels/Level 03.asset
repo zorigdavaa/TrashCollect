@@ -22,13 +22,13 @@ MonoBehaviour:
   heaps: 5
   raids:
   - atProgress: 0.35
-    crabs: 4
+    crabs: 6
     bruisers: 0
     zappers: 0
   - atProgress: 0.72
-    crabs: 4
+    crabs: 6
     bruisers: 0
-    zappers: 1
+    zappers: 2
   boss: 0
   bossName: Baron Clank
   intro: Pump the sludge out and the water turns blue again.

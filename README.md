@@ -1,0 +1,32 @@
+# Scrunch
+
+Arcade-idle mobile game (portrait, Unity 6000.0.74f1, URP). Gobb, an egg-shaped robot on a ball, swallows trash,
+presses it into hex pucks, sells them, upgrades itself and fights off raiders. Earth, then the Moon, then Mars.
+
+Open `Assets/Game/Scenes/Scrunch.unity` and press Play. Drag (or WASD / gamepad) to move; everything else is automatic.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Levels 1-10 | `Assets/Game/Resources/Levels` (edit in the Inspector; add `Level 11` to extend the designed set) |
+| Endless levels | `LevelGenerator` in `Scripts/LevelDef.cs` (same number, same level) |
+| Upgrade prices and strength | `Upgrades` in `Scripts/Save.cs` |
+| Pay and enemy toughness per level | `Levels.Pay`, `Levels.Tough` in `Scripts/LevelDef.cs` |
+| Colours and planets | `Scripts/Palette.cs` |
+| Enemies and bosses | `Scripts/Raids.cs` |
+| Ads, analytics, IAP (ZKit) | `Scripts/Services.cs`, the only file that calls ZKit |
+| Rebuild the scene and materials | menu `Scrunch > Rebuild Scene` (never overwrites levels) |
+
+Meshes, sounds, icons and effects are generated in code, so there are no third-party art or audio files.
+
+## Turning on ads and analytics
+
+ZKit 1.2.0 is a package, but its SDKs and keys are not set up. Until then ads are skipped on devices and the Editor
+grants rewarded ads for free.
+
+1. Switch the build target to Android or iOS.
+2. `BlackCandy > ZKit > Install Packages`
+3. `BlackCandy > ZKit > Settings`: enter the keys, then `Setup Credentials`.
+
+Ad placements: `WinDouble` and `OfflineDouble` (rewarded), `LevelEnd` (interstitial, from level 4).

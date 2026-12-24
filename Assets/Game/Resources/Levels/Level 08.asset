@@ -22,17 +22,17 @@ MonoBehaviour:
   heaps: 12
   raids:
   - atProgress: 0.25
-    crabs: 7
-    bruisers: 2
-    zappers: 1
-  - atProgress: 0.5
-    crabs: 6
+    crabs: 11
     bruisers: 3
     zappers: 2
+  - atProgress: 0.5
+    crabs: 9
+    bruisers: 5
+    zappers: 3
   - atProgress: 0.8
-    crabs: 10
-    bruisers: 2
-    zappers: 2
+    crabs: 15
+    bruisers: 3
+    zappers: 3
   boss: 0
   bossName: Baron Clank
   intro: 'First stop on Mars: a very big sandbox.'

@@ -22,17 +22,17 @@ MonoBehaviour:
   heaps: 9
   raids:
   - atProgress: 0.25
-    crabs: 6
-    bruisers: 2
+    crabs: 9
+    bruisers: 3
     zappers: 0
   - atProgress: 0.5
-    crabs: 5
-    bruisers: 1
-    zappers: 4
-  - atProgress: 0.78
     crabs: 8
     bruisers: 2
-    zappers: 1
+    zappers: 6
+  - atProgress: 0.78
+    crabs: 12
+    bruisers: 3
+    zappers: 2
   boss: 0
   bossName: Baron Clank
   intro: Everything that ever stopped answering landed here.
