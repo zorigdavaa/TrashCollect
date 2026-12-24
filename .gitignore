@@ -21,3 +21,5 @@
 *.aab
 *.app
 .DS_Store
+.utmp/
+mono_crash.*

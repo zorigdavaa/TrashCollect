@@ -30,3 +30,9 @@ grants rewarded ads for free.
 3. `BlackCandy > ZKit > Settings`: enter the keys, then `Setup Credentials`.
 
 Ad placements: `WinDouble` and `OfflineDouble` (rewarded), `LevelEnd` (interstitial, from level 4).
+
+## Building
+
+Switch to the platform first (`File > Build Profiles > Switch Platform`), then build. Building Android while the Editor
+is on Mac (or the reverse), for example from the command line, can pack the wrong render resources: the build reports
+success but the game shows a pink screen. Builds go in `Builds/`, which git ignores.
