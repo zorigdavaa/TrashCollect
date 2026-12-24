@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48ee8187a588a45efb4e80e107ba46db, type: 3}
+  m_Name: Level 07
+  m_EditorClassIdentifier: 
+  title: Satellite Graveyard
+  place: 1
+  water: 0
+  seed: 707
+  halfSize: 14
+  smallTrash: 2190
+  bigTrash: 18
+  heaps: 9
+  raids:
+  - atProgress: 0.25
+    crabs: 6
+    bruisers: 2
+    zappers: 0
+  - atProgress: 0.5
+    crabs: 5
+    bruisers: 1
+    zappers: 4
+  - atProgress: 0.78
+    crabs: 8
+    bruisers: 2
+    zappers: 1
+  boss: 0
+  bossName: Baron Clank
+  intro: Everything that ever stopped answering landed here.

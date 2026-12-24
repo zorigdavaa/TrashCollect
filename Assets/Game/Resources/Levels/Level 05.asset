@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48ee8187a588a45efb4e80e107ba46db, type: 3}
+  m_Name: Level 05
+  m_EditorClassIdentifier: 
+  title: Oil Harbor
+  place: 0
+  water: 1
+  seed: 505
+  halfSize: 13
+  smallTrash: 1790
+  bigTrash: 9
+  heaps: 7
+  raids:
+  - atProgress: 0.3
+    crabs: 5
+    bruisers: 1
+    zappers: 0
+  - atProgress: 0.68
+    crabs: 5
+    bruisers: 1
+    zappers: 2
+  boss: 1
+  bossName: Baron Clank
+  intro: Baron Clank runs this harbor. Not for long.

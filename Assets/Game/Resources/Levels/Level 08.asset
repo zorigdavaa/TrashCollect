@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48ee8187a588a45efb4e80e107ba46db, type: 3}
+  m_Name: Level 08
+  m_EditorClassIdentifier: 
+  title: Red Dunes
+  place: 2
+  water: 0
+  seed: 808
+  halfSize: 14.5
+  smallTrash: 2480
+  bigTrash: 14
+  heaps: 12
+  raids:
+  - atProgress: 0.25
+    crabs: 7
+    bruisers: 2
+    zappers: 1
+  - atProgress: 0.5
+    crabs: 6
+    bruisers: 3
+    zappers: 2
+  - atProgress: 0.8
+    crabs: 10
+    bruisers: 2
+    zappers: 2
+  boss: 0
+  bossName: Baron Clank
+  intro: 'First stop on Mars: a very big sandbox.'
