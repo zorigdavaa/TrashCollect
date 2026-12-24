@@ -10,7 +10,7 @@ namespace Scrunch
         public int level = 1;
         public int[] up = new int[Upgrades.Count];
         public int[] stars = Array.Empty<int>();
-        public int tutorial;
+        public int tutorial, seenTools;
         public long lastSeen;
         public float music = .7f, sfx = 1f;
         public bool vibrate = true;

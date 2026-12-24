@@ -13,7 +13,7 @@ namespace Scrunch
     public class Game : MonoBehaviour
     {
         public static Game I { get; private set; }
-        public static int Level => Save.D.level;
+        public static int Level => Levels.Prototype > 0 ? Mathf.Min(Save.D.level, Levels.Prototype) : Save.D.level;
         static bool skipTitle;
 
         [Header("Materials")] public Material toon; public Material groundMat, particle, ring, text, textOutline;
@@ -92,17 +92,17 @@ namespace Scrunch
         {
             if (State != State.Title) return;
             State = State.Playing;
-            ui.ShowHud(); ui.LevelIntro();
+            ui.ShowHud(); if (!ui.IntroduceTool(field.Layer)) ui.LevelIntro();
             Services.LevelStart(Level);
         }
         public void Earn(double c) { Save.D.coins += c; EarnedHere += c; if (Save.D.tutorial == 1) Save.D.tutorial = 2; }
         /// <summary>Names of the three sorting layers and the tool each one needs.</summary>
-        public static readonly string[] LayerNames = { "IRON", "PLASTIC & PAPER", "GUNK" }, ToolNames = { "MAGNET", "VACUUM", "SCRUBBER" };
+        public static readonly string[] LayerNames = { "IRON", "PLASTIC", "GUNK" }, ToolNames = { "MAGNET", "VACUUM", "SCRUBBER" };
         public static readonly Color[] LayerColors = { Palette.Steel, Palette.Sky, Palette.Mint };
         public void OnLayer(int l)
         {
             player.SetTool(l);
-            ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
+            if (!ui.IntroduceTool(l)) ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
             sfx.Play("sting", .9f, 1 + l * .12f); fx.Shake(.4f); fx.Confetti(player.transform.position + Vector3.up);
         }
         public void OnPuck() { if (Save.D.tutorial == 0 && player.PuckCount >= 4) Save.D.tutorial = 1; }
@@ -176,7 +176,7 @@ namespace Scrunch
                 var e = raids.Closest(p, 100);
                 if (e && (e.transform.position - p).magnitude > 6) { to = e.transform.position; show = true; }
                 else if (!e && (player.Full || (Save.D.tutorial == 1 && player.PuckCount > 1))) { to = depot.transform.position; show = (to - p).magnitude > Depot.SellRadius; }
-                else if (!e && !Cleaned && field.LayerProgress(field.Layer) > .78f && field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
+                else if (!e && !Cleaned && field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
             }
             if (arrow.gameObject.activeSelf != show) arrow.gameObject.SetActive(show);
             if (!show) return;

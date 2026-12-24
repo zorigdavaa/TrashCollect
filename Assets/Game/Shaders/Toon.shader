@@ -12,6 +12,7 @@ Shader "Scrunch/Toon"
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float4, _BaseColor)
         UNITY_INSTANCING_BUFFER_END(Props)
+        float4 _Dust; // instance tint alpha below 1 buries the object in this colour
         struct A { float4 p:POSITION; float3 n:NORMAL; float4 c:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
         ENDHLSL
         Pass
@@ -37,6 +38,7 @@ Shader "Scrunch/Toon"
                 float4 tint = UNITY_ACCESS_INSTANCED_PROP(Props,_BaseColor);
                 float3 n = normalize(i.n), v = normalize(GetWorldSpaceViewDir(i.w));
                 float3 alb = i.c.rgb * tint.rgb;
+                alb = lerp(_Dust.rgb * (.5 + .38*dot(alb, float3(.3,.6,.1))), alb, saturate(tint.a));
                 Light l = GetMainLight(TransformWorldToShadowCoord(i.w));
                 float ndl = dot(n,l.direction);
                 float ramp = (smoothstep(-.05,.12,ndl)*.72 + smoothstep(.45,.62,ndl)*.28) * lerp(.0,1,l.shadowAttenuation);

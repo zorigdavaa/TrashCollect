@@ -11,6 +11,10 @@ Trash lies in three stacked layers, and each needs its own tool: **iron** (magne
 then **gunk** (scrubber). A layer unlocks when 97% of the one above is gone (`Clean Goal` on the Game object). The ground
 turns green only where gunk has been removed. Layer contents are in `TrashField.Build`, tool models in `PlayerBot.Dress`.
 
+Only the trash that the current tool can collect is in colour; the rest looks buried in dirt. **Prototype:** this branch
+plays levels 1 to 3 only, adding one tool per level (gunk, then plastic, then iron). Set `Levels.Prototype` to 0 in
+`LevelDef.cs` for all ten levels and the endless ones.
+
 ## Where things are
 
 | What | Where |

@@ -41,7 +41,7 @@ namespace Scrunch
         bool Locked(in Item it) => it.layer > Layer;
         Item[] items;
         int[] heapLeft, heapTotal;
-        Batch[] batches;
+        Batch[] batches; Mesh[] meshes;
         int total, cleared, cursor;
         float gravity;
         bool water;
@@ -56,7 +56,9 @@ namespace Scrunch
         {
             ground = g; gravity = th.Gravity; water = d.water;
             batches = new Batch[System.Enum.GetValues(typeof(Kind)).Length];
-            for (int i = 0; i < batches.Length; i++) batches[i] = new Batch(MakeMesh((Kind)i, d.place));
+            meshes = new Mesh[batches.Length];
+            for (int i = 0; i < batches.Length; i++) batches[i] = new Batch(meshes[i] = MakeMesh((Kind)i, d.place));
+            Shader.SetGlobalColor("_Dust", th.DirtyA);
 
             var r = new System.Random(d.seed);
             float F(float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -67,7 +69,11 @@ namespace Scrunch
                 earth ? new[] { Kind.Bottle, Kind.Carton, Kind.Bag, Kind.Tire, Kind.Boot, Kind.Bottle, Kind.Carton } : new[] { Kind.Panel, Kind.Chip, Kind.Carton, Kind.Bottle, Kind.Bag, Kind.Tire },
                 earth && !d.water ? new[] { Kind.Sludge, Kind.Slime, Kind.Core, Kind.Bone } : new[] { Kind.Sludge, Kind.Slime, Kind.Sludge },
             };
-            int small = d.smallTrash / Layers * Layers;
+            // Gunk is the most fun to clean, so every stack holds two of it.
+            int first = d.firstLayer;
+            int[] stack = first == 2 ? new[] { 2 } : first == 1 ? new[] { 1, 2, 2 } : new[] { 0, 1, 2, 2 };
+            int small = d.smallTrash / stack.Length * stack.Length;
+            Layer = first; for (int l = 0; l <= first; l++) lit[l] = 1;
             items = new Item[small + d.bigTrash + 500];
             heapLeft = new int[d.heaps]; heapTotal = new int[d.heaps];
             var centres = new Vector3[d.heaps];
@@ -85,7 +91,7 @@ namespace Scrunch
             for (int h = 0; h < d.heaps; h++) centres[h] = Spot(6.5f);
 
             // Every spot is a real stack of three: gunk on the floor, plastic and paper on it, iron on top.
-            for (int i = 0; i < small; i += Layers)
+            for (int i = 0; i < small; i += stack.Length)
             {
                 int h = d.heaps > 0 && r.NextDouble() < .5 ? r.Next(d.heaps) : -1;
                 Vector3 spot; float hill = 0;
@@ -96,10 +102,11 @@ namespace Scrunch
                     hill = water ? 0 : (1 - rad / 2.6f) * 1.5f * F(.5f, 1);
                 }
                 else spot = Spot(3.6f);
-                for (int l = 0; l < Layers; l++)
+                for (int j = 0; j < stack.Length; j++)
                 {
+                    int l = stack[j]; float w = j > 0 && stack[j - 1] == l ? .75f : .4f;
                     var it = new Item { state = S.Idle, counted = true, heap = (short)h, layer = (sbyte)l, kind = kinds[l][r.Next(kinds[l].Length)] };
-                    it.pos = spot + new Vector3(F(-.4f, .4f), 0, F(-.4f, .4f));
+                    it.pos = spot + new Vector3(F(-w, w), 0, F(-w, w));
                     it.pos.x = Mathf.Clamp(it.pos.x, -lim, lim); it.pos.z = Mathf.Clamp(it.pos.z, -lim, lim);
                     if (h >= 0) { heapTotal[h]++; heapLeft[h]++; }
                     it.lift = (Layers - 1 - l) * (water ? .09f : .19f);
@@ -108,15 +115,15 @@ namespace Scrunch
                     it.scale = F(.85f, 1.25f) * (l == Layers - 1 ? 1.25f : 1);
                     it.golden = r.NextDouble() < .012;
                     Dress(ref it, r);
-                    items[i + l] = it; layerTotal[l]++;
+                    items[i + j] = it; layerTotal[l]++;
                 }
             }
             for (int i = 0; i < d.bigTrash; i++)
             {
-                var it = new Item { state = S.Idle, counted = true, heap = -1, layer = 0, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(7), scale = 1 };
+                var it = new Item { state = S.Idle, counted = true, heap = -1, layer = (sbyte)first, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(7), scale = 1 };
                 it.maxHp = it.hp = (it.kind == Kind.Barrel ? 5 : it.kind == Kind.Fridge ? 8 : 13) * Mathf.Pow(1.2f, Mathf.Min(Game.Level, 30) - 1);
                 Dress(ref it, r);
-                items[small + i] = it; layerTotal[0] += BigWeight;
+                items[small + i] = it; layerTotal[first] += BigWeight;
             }
             total = small + d.bigTrash * BigWeight;
         }
@@ -168,7 +175,7 @@ namespace Scrunch
                     if (it.hp <= 0)
                     {
                         it.state = S.Gone; Count(ref it);
-                        ground.Paint(it.pos, 3f, Tidy(0));
+                        ground.Paint(it.pos, 3f, Tidy(it.layer));
                         Burst(it.pos, it.kind == Kind.Barrel ? 9 : it.kind == Kind.Fridge ? 14 : 20, 6);
                         Game.I.fx.Boom(it.pos + Vector3.up * .5f, Palette.Sun, 1.2f);
                         Game.I.sfx.Play("break", 1, .9f + Random.value * .2f);
@@ -220,6 +227,9 @@ namespace Scrunch
             }
         }
 
+        public static readonly Kind[][] Samples = { new[] { Kind.Can, Kind.Gear, Kind.Bolt }, new[] { Kind.Bottle, Kind.Carton, Kind.Bag }, new[] { Kind.Sludge, Kind.Slime, Kind.Bone } };
+        public Mesh MeshOf(Kind k) => meshes[(int)k];
+
         public bool Nearest(Vector3 p, out Vector3 at, bool bigToo = true)
         {
             float best = float.MaxValue; at = p;
@@ -251,7 +261,7 @@ namespace Scrunch
                 Vector3 p = it.pos, s = Vector3.one * it.scale;
                 Quaternion rot = it.rot;
                 Vector4 col = it.col;
-                if (it.layer > 0 && lit[it.layer] < 1) { float k = Mathf.Lerp(.3f, 1, lit[it.layer]); col = new Vector4(col.x * k, col.y * k, col.z * k * .95f, col.w); }
+                if (it.layer > 0 && lit[it.layer] < 1) col.w = Mathf.Lerp(.1f, col.w, lit[it.layer]); // locked trash looks buried in dirt
                 switch (it.state)
                 {
                     case S.Idle:

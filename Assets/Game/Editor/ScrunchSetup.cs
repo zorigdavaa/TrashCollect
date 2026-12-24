@@ -80,9 +80,9 @@ namespace Scrunch.EditorTools
         static Raid R(float at, int c, int b = 0, int z = 0) => new() { atProgress = at, crabs = c, bruisers = b, zappers = z };
         static void MakeLevels()
         {
-            L(1, "Sunny Cove", Place.Earth, false, 9.5f, 660, 0, 4, "Gobb's first day. Eat trash, press pucks, sell them.");
-            L(2, "Picnic Park", Place.Earth, false, 11, 1040, 5, 6, "Big junk takes longer. Keep it in the ring until it bursts.", R(.5f, 3));
-            L(3, "Murky Lagoon", Place.Earth, true, 11.5f, 1240, 4, 5, "Pump the sludge out and the water turns blue again.", R(.35f, 6), R(.72f, 6, 0, 2));
+            L(1, "Sunny Cove", Place.Earth, false, 9.5f, 660, 0, 4, "Gobb's first day. Eat trash, press pucks, sell them.").firstLayer = 2;
+            L(2, "Picnic Park", Place.Earth, false, 11, 1040, 5, 6, "Big junk takes longer. Keep it in the ring until it bursts.", R(.5f, 3)).firstLayer = 1;
+            L(3, "Murky Lagoon", Place.Earth, true, 11.5f, 1240, 4, 5, "Pump the sludge out and the water turns blue again.", R(.35f, 4), R(.72f, 6, 0, 2));
             L(4, "Rust Yard", Place.Earth, false, 12.5f, 1610, 14, 8, "Fridges, cars and raiders who think they own them.", R(.3f, 8), R(.65f, 6, 3));
             L(5, "Oil Harbor", Place.Earth, true, 13, 1790, 9, 7, "Baron Clank runs this harbor. Not for long.", R(.3f, 8, 2), R(.68f, 8, 2, 3)).boss = true;
             L(6, "Crater Camp", Place.Moon, false, 13, 1840, 10, 8, "Low gravity, high piles.", R(.3f, 9, 0, 3), R(.65f, 8, 5));

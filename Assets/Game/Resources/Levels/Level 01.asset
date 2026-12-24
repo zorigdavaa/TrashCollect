@@ -20,6 +20,7 @@ MonoBehaviour:
   smallTrash: 660
   bigTrash: 0
   heaps: 4
+  firstLayer: 2
   raids: []
   boss: 0
   bossName: Baron Clank

@@ -20,7 +20,7 @@ namespace Scrunch
         Coroutine bannerCo;
         static Sprite round, circle; static readonly Dictionary<string, Sprite> icons = new();
         readonly List<(RectTransform t, Vector2 from, float time, float delay)> coinsFlying = new();
-        Canvas canvas;
+        Canvas canvas; RawImage goalPic; readonly RenderTexture[] shots = new RenderTexture[3];
 
         public static string Num(double v)
         {
@@ -138,15 +138,17 @@ namespace Scrunch
             Btn("", hud, TR, new(-28, -28), new(96, 96), Palette.Cream, OpenPause, 0, "pause");
             levelTxt = Txt("", hud, T, new(0, -146), new(900, 60), 40, Palette.White, TextAlignmentOptions.Center, true);
             string[] li = { "magnet", "swirl", "drop" };
-            for (int i = 0; i < 3; i++)
+            int first = Game.I.Def.firstLayer;
+            for (int i = first; i < 3; i++)
             {
-                layerFill[i] = Bar(Game.LayerNames[i] + " bar", hud, T, new((i - 1) * 232, -206), new(216, 50), Game.LayerColors[i], out var lb);
+                layerFill[i] = Bar(Game.LayerNames[i] + " bar", hud, T, new((i - (first + 2) / 2f) * 232, -206), new(216, 50), Game.LayerColors[i], out var lb);
                 layerIcon[i] = Img("Badge", lb, L, new(-8, 0), Vector2.one * 66, Game.LayerColors[i], circle); Img("Icon", layerIcon[i].transform, C, Vector2.zero, Vector2.one * 44, Palette.Ink, Icon(li[i]));
             }
-            pct = Txt("", hud, T, new(0, -258), new(700, 44), 32, Palette.White, TextAlignmentOptions.Center, true);
-            odFill = Bar("Overdrive", hud, T, new(0, -308), new(420, 26), Palette.Lime, out odBox);
-            bossFill = Bar("Boss", hud, T, new(0, -374), new(760, 46), Palette.Rose, out bossBox); bossName = Txt("", bossBox, C, Vector2.zero, new(700, 46), 30, Palette.White); bossBox.gameObject.SetActive(false);
-            dhpFill = Bar("Recycler health", hud, T, new(0, -344), new(420, 40), Palette.Sky, out dhpBox); Txt("RECYCLER", dhpBox, C, Vector2.zero, new(400, 40), 24, Palette.White); dhpBox.gameObject.SetActive(false);
+            var goal = Img("Goal", hud, T, new(0, -274), new(640, 104), Palette.Cream); goalPic = Pic("Goal picture", goal.transform, L, new(12, 0), new(200, 86));
+            pct = Txt("", goal.transform, L, new(222, 0), new(410, 96), 36, Palette.Ink, TextAlignmentOptions.Left);
+            odFill = Bar("Overdrive", hud, T, new(0, -388), new(420, 26), Palette.Lime, out odBox);
+            bossFill = Bar("Boss", hud, T, new(0, -458), new(760, 46), Palette.Rose, out bossBox); bossName = Txt("", bossBox, C, Vector2.zero, new(700, 46), 30, Palette.White); bossBox.gameObject.SetActive(false);
+            dhpFill = Bar("Recycler health", hud, T, new(0, -424), new(420, 40), Palette.Sky, out dhpBox); Txt("RECYCLER", dhpBox, C, Vector2.zero, new(400, 40), 24, Palette.White); dhpBox.gameObject.SetActive(false);
             cargoFill = Bar("Cargo", hud, Vector2.zero, new(28, 52), new(400, 64), Palette.Sun, out cargoBox); cargo = Txt("", cargoBox, C, Vector2.zero, new(370, 58), 32, Palette.White);
             hpFill = Bar("Health", hud, Vector2.zero, new(28, 126), new(400, 38), Palette.Rose, out hpBox); hpBox.gameObject.SetActive(false);
             upBtn = Btn("UPGRADE", hud, BR, new(-28, 40), new(330, 130), Palette.Sun, OpenShop, 36, "up");
@@ -154,7 +156,7 @@ namespace Scrunch
             hintBox = Img("Hint", hud, B, new(0, 330), new(820, 110), Palette.Ink.A(.85f)).rectTransform; hint = Txt("", hintBox, C, Vector2.zero, new(780, 100), 40, Palette.White); hintBox.gameObject.SetActive(false);
             flyers = Fullscreen("Flying coins", root);
             flashImg = Img("Flash", root, C, Vector2.zero, Vector2.one * 5000, Color.clear); flashImg.sprite = null;
-            bannerBox = Rect("Banner", root, C, new(0, 420), new(1040, 300)); banner = Txt("", bannerBox, C, new(0, 36), new(1040, 170), 112, Palette.White, TextAlignmentOptions.Center, true); banner.enableAutoSizing = true; banner.fontSizeMax = 112; banner.fontSizeMin = 50; banner.textWrappingMode = TextWrappingModes.NoWrap;
+            bannerBox = Rect("Banner", root, C, new(0, 340), new(1040, 300)); banner = Txt("", bannerBox, C, new(0, 36), new(1040, 170), 112, Palette.White, TextAlignmentOptions.Center, true); banner.enableAutoSizing = true; banner.fontSizeMax = 112; banner.fontSizeMin = 50; banner.textWrappingMode = TextWrappingModes.NoWrap;
             bannerSub = Txt("", bannerBox, C, new(0, -66), new(1000, 70), 46, Palette.White, TextAlignmentOptions.Center, true); bannerBox.gameObject.SetActive(false);
             hud.gameObject.SetActive(false);
         }
@@ -206,12 +208,13 @@ namespace Scrunch
             }
             if (!hud.gameObject.activeSelf || !g.player) return;
             int lay = g.field.Layer;
-            for (int i = 0; i < 3; i++)
+            for (int i = g.Def.firstLayer; i < 3; i++)
             {
                 shownBar[i] = Mathf.Lerp(shownBar[i], g.Cleaned || i < lay ? 1 : g.field.LayerProgress(i) / g.cleanGoal, dt * 8); Fill(layerFill[i], shownBar[i]);
                 layerIcon[i].color = i <= lay ? Game.LayerColors[i] : Palette.SteelDark; layerIcon[i].rectTransform.localScale = Vector3.one * (i == lay && !g.Cleaned ? 1.15f + Mathf.Sin(Time.unscaledTime * 4) * .06f : .9f);
             }
-            pct.text = Game.LayerNames[lay] + "  " + Mathf.FloorToInt(Mathf.Clamp01(shownBar[lay] + .002f) * 100) + "%";
+            goalPic.texture = Snapshot(lay);
+            pct.text = "COLLECT <color=#D9553B>" + Game.LayerNames[lay] + "</color>\n" + Mathf.FloorToInt(Mathf.Clamp01(shownBar[lay] + .002f) * 100) + "%";
             bool od = g.player.OverdriveLeft > 0; Fill(odFill, od ? g.player.OverdriveLeft / 7 : g.player.Overdrive); odFill.color = od ? Color.Lerp(Palette.Lime, Palette.White, Mathf.PingPong(Time.unscaledTime * 6, 1)) : Palette.Lime;
             int cap = Upgrades.Cargo; Fill(cargoFill, (g.player.PuckCount + Mathf.Min(1, g.player.Hopper / (float)PlayerBot.PerPuck) * .99f) / cap); cargo.text = g.player.Full ? "FULL - SELL!" : "PUCKS " + g.player.PuckCount + "/" + cap; cargoFill.color = g.player.Full ? Palette.Rose : Palette.Coral;
             bool hurt = g.raids.Active || g.player.Hp < g.player.MaxHp - .5f; if (hpBox.gameObject.activeSelf != hurt) hpBox.gameObject.SetActive(hurt); Fill(hpFill, g.player.Hp / g.player.MaxHp);
@@ -219,7 +222,7 @@ namespace Scrunch
             bool dh = !bo && (g.raids.Active || g.depot.Hp < g.depot.MaxHp); if (dhpBox.gameObject.activeSelf != dh) dhpBox.gameObject.SetActive(dh); Fill(dhpFill, g.depot.Hp / g.depot.MaxHp);
             bool afford = false; for (int i = 0; i < Upgrades.Count; i++) if (!Upgrades.Maxed((Up)i) && Save.D.coins >= Upgrades.Cost((Up)i)) afford = true;
             upDot.gameObject.SetActive(afford); upBtn.localScale = Vector3.one * (afford ? 1 + Mathf.Sin(Time.unscaledTime * 5) * .03f : 1);
-            string h = Save.D.tutorial switch { 0 when g.field.Layer == 0 => "Drag to roll. The magnet grabs the iron on top first!", 1 => "Bring the pressed pucks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
+            string h = Save.D.tutorial switch { 0 => lay == 2 ? "Drag to roll and wipe up the gunk!" : "Drag to roll. Collect the colorful trash!", 1 => "Bring the pressed pucks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
             if (g.State != State.Playing || panel) h = null;
             if (hintBox.gameObject.activeSelf != (h != null)) hintBox.gameObject.SetActive(h != null); if (h != null) { hint.text = h; hintBox.localScale = Vector3.one * (1 + Mathf.Sin(Time.unscaledTime * 3) * .015f); }
         }
@@ -237,6 +240,46 @@ namespace Scrunch
         void Close() { if (panel) { panel.gameObject.SetActive(false); Destroy(panel.gameObject); panel = null; } }
         public void ShowHud() { Close(); hud.gameObject.SetActive(true); levelTxt.text = "LEVEL " + Game.Level + "  " + Game.I.Def.title.ToUpper(); }
         public void LevelIntro() => Banner("LEVEL " + Game.Level, Game.I.Def.title + " - " + Game.I.Def.place, Palette.Sun);
+
+        // ---------- tool cards ----------
+        RawImage Pic(string n, Transform p, Vector2 a, Vector2 pos, Vector2 size) { var r = Rect(n, p, a, pos, size).gameObject.AddComponent<RawImage>(); r.raycastTarget = false; return r; }
+
+        /// <summary>A small picture of the real trash in a layer, so nobody has to read to know what to collect.</summary>
+        Texture Snapshot(int layer)
+        {
+            if (shots[layer]) return shots[layer];
+            var rt = shots[layer] = new RenderTexture(560, 240, 24) { antiAliasing = 4, hideFlags = HideFlags.DontSave };
+            var at = new Vector3(0, -300, 0); var rig = new GameObject("Picture booth"); rig.transform.position = at;
+            var cam = new GameObject("Camera").AddComponent<Camera>(); cam.transform.SetParent(rig.transform); cam.transform.position = at + new Vector3(0, 2.2f, -2.6f); cam.transform.LookAt(at + Vector3.up * .15f);
+            cam.fieldOfView = 17; cam.aspect = 560f / 240; cam.farClipPlane = 20; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Palette.Cream; cam.targetTexture = rt; cam.enabled = false;
+            Color[] tint = layer == 0 ? Palette.Iron : layer == 1 ? new[] { Palette.Sky, Palette.Sun, Palette.Rose } : new[] { Palette.White, Palette.Gunk[0], Palette.Food[0] }; var block = new MaterialPropertyBlock();
+            for (int i = 0; i < 3; i++)
+            {
+                var kind = TrashField.Samples[layer][i]; var o = new GameObject("Sample"); o.transform.SetParent(rig.transform); o.transform.position = at + new Vector3((i - 1) * .68f, 0, 0); o.transform.rotation = Quaternion.Euler(0, 25, 0); o.transform.localScale = Vector3.one * 1.15f;
+                o.AddComponent<MeshFilter>().sharedMesh = Game.I.field.MeshOf(kind); var mr = o.AddComponent<MeshRenderer>(); mr.sharedMaterial = Game.I.toon;
+                block.SetVector("_BaseColor", kind == Kind.Sludge ? Vector4.one : tint[i].Lin()); mr.SetPropertyBlock(block);
+            }
+            cam.Render(); cam.targetTexture = null; rig.SetActive(false); Destroy(rig);
+            return rt;
+        }
+        void OnDestroy() { foreach (var r in shots) if (r) { r.Release(); Destroy(r); } }
+
+        /// <summary>First time a tool is used: stop and show what it collects. Returns false if the player already knows it.</summary>
+        public bool IntroduceTool(int layer)
+        {
+            if ((Save.D.seenTools & 1 << layer) != 0) return false;
+            Save.D.seenTools |= 1 << layer;
+            Game.I.Pause(true);
+            string[] icon = { "magnet", "swirl", "drop" }, what = { "It only picks up IRON. Dusty trash is locked until all the iron is gone.", "It picks up PLASTIC and PAPER. Dusty trash is still locked.", "Wipe up all the GUNK. Clean ground turns green!" };
+            var c = Open("New tool", new(860, 1000));
+            Txt("NEW TOOL", c, T, new(0, -40), new(760, 60), 46, Palette.InkSoft);
+            var badge = Img("Badge", c, T, new(0, -190), Vector2.one * 170, Game.LayerColors[layer], circle, C); Img("Icon", badge.transform, C, Vector2.zero, Vector2.one * 112, Palette.Ink, Icon(icon[layer]));
+            Txt(Game.ToolNames[layer], c, T, new(0, -285), new(800, 100), 84, Palette.CoralDark);
+            Pic("Picture", c, T, new(0, -395), new(560, 240)).texture = Snapshot(layer);
+            Txt(what[layer], c, T, new(0, -645), new(740, 150), 42, Palette.Ink);
+            Btn("GOT IT", c, B, new(0, 50), new(640, 130), Palette.Mint, () => { Close(); Save.Write(); Game.I.Pause(false); }, 56);
+            return true;
+        }
 
         public void ShowTitle(double offline)
         {
@@ -328,7 +371,7 @@ namespace Scrunch
         {
             hud.gameObject.SetActive(false);
             var c = Open("Level complete", new(880, 1120)); Game.I.fx.Confetti(Game.I.player.transform.position + Vector3.up * 2);
-            Txt("LEVEL " + level, c, T, new(0, -50), new(800, 70), 50, Palette.InkSoft); Txt("SPOTLESS!", c, T, new(0, -110), new(820, 120), 104, Palette.CoralDark);
+            Txt(level == Levels.Prototype ? "PROTOTYPE COMPLETE" : "LEVEL " + level, c, T, new(0, -50), new(800, 70), 50, Palette.InkSoft); bool last = level == Levels.Prototype; Txt(last ? "ALL CLEAN!" : "SPOTLESS!", c, T, new(0, -110), new(820, 120), 104, Palette.CoralDark);
             string[] why = { "Cleaned", "Recycler safe", "Never knocked out" }; bool[] got = { true, Game.I.depot.Hp >= Game.I.depot.MaxHp * .6f, Game.I.player.KnockOuts == 0 };
             for (int i = 0; i < 3; i++)
             {
@@ -338,7 +381,7 @@ namespace Scrunch
             var t = Txt("+0", c, C, new(0, -90), new(760, 130), 104, Palette.CoralDark); StartCoroutine(Ease.Tween(1.3f, k => { if (t) t.text = "+" + Num(earned * k); }, Ease.OutCubic));
             RectTransform dbl = null;
             if (Services.CanReward) dbl = Btn("DOUBLE (AD)", c, B, new(0, 200), new(640, 130), Palette.Mint, () => Services.Reward("WinDouble", ok => { if (!ok) return; Save.D.coins += earned; Save.Write(); FlyCoins(Game.I.player.transform.position, 24); Game.I.sfx.Play("buy"); if (dbl) Destroy(dbl.gameObject); if (t) t.text = "+" + Num(earned * 2); }), 50, "play");
-            bool went = false; Btn("NEXT LEVEL", c, B, new(0, 50), new(640, 130), Palette.Sun, () => { if (went) return; went = true; Services.Between(() => Game.I.Reload()); }, 54);
+            bool went = false; Btn(last ? "START OVER" : "NEXT LEVEL", c, B, new(0, 50), new(640, 130), Palette.Sun, () => { if (went) return; went = true; if (last) { Save.Wipe(); Game.I.Reload(); return; } Services.Between(() => Game.I.Reload()); }, 54);
         }
         IEnumerator PopStar(RectTransform r, float wait, bool got) { yield return new WaitForSecondsRealtime(wait); if (got) Game.I.sfx.Play("coin", 1, .9f + wait * .4f); yield return Ease.Tween(.4f, k => { if (r) r.localScale = Vector3.one * k; }, Ease.OutBack); }
         public void ShowLose() => StartCoroutine(LoseRun());

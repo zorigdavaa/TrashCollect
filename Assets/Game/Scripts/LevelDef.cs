@@ -21,6 +21,7 @@ namespace Scrunch
         public int seed = 1;
         [Range(9, 20)] public float halfSize = 12;
         public int smallTrash = 300, bigTrash = 4, heaps = 6;
+        [Tooltip("0 = iron, plastic and gunk. 1 = no iron. 2 = only gunk. Early levels teach one tool at a time.")] [Range(0, 2)] public int firstLayer;
         public Raid[] raids = Array.Empty<Raid>();
         public bool boss;
         public string bossName = "Baron Clank";
@@ -65,6 +66,8 @@ namespace Scrunch
 
     public static class Levels
     {
+        /// <summary>Prototype: only the first levels are playable. Set to 0 for all ten plus the endless ones.</summary>
+        public const int Prototype = 3;
         static LevelDef[] _all;
         public static int Designed => All.Length;
         static LevelDef[] All

@@ -20,6 +20,7 @@ MonoBehaviour:
   smallTrash: 1040
   bigTrash: 5
   heaps: 6
+  firstLayer: 1
   raids:
   - atProgress: 0.5
     crabs: 3

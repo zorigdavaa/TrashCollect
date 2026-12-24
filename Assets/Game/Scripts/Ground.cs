@@ -9,7 +9,7 @@ namespace Scrunch
         const int Res = 128;
         readonly byte[] mask = new byte[Res * Res];
         Texture2D tex;
-        bool dirtyTex;
+        bool dirtyTex; Material floorMat; float goo;
         float half;
         struct Plant { public Vector3 pos; public float yaw, scale, t; public int kind; public Vector4 col; }
         Plant[] plants;
@@ -21,7 +21,8 @@ namespace Scrunch
             tex = new Texture2D(Res, Res, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             tex.SetPixelData(mask, 0); tex.Apply(false);
             var floor = new MeshKit().Slab(half, 3, 0, .3f, Color.white, Color.white).Spawn("Floor", transform);
-            var mat = new Material(Game.I.groundMat) { hideFlags = HideFlags.DontSave };
+            var mat = floorMat = new Material(Game.I.groundMat) { hideFlags = HideFlags.DontSave };
+            goo = d.firstLayer == 2 ? 1 : 0; mat.SetFloat("_Goo", goo);
             mat.SetTexture("_Mask", tex); mat.SetFloat("_Half", half); mat.SetFloat("_Water", d.water ? 1 : 0);
             mat.SetColor("_DirtyA", th.DirtyA); mat.SetColor("_DirtyB", th.DirtyB); mat.SetColor("_CleanA", th.CleanA); mat.SetColor("_CleanB", th.CleanB); mat.SetColor("_Edge", th.Edge);
             floor.GetComponent<MeshRenderer>().sharedMaterial = mat;
@@ -141,6 +142,7 @@ namespace Scrunch
             if (plants == null) return;
             if (dirtyTex) { tex.SetPixelData(mask, 0); tex.Apply(false); dirtyTex = false; }
             float dt = Time.deltaTime, time = Time.time;
+            if (Game.I.field.Layer == 2 && goo < 1) { goo = Mathf.MoveTowards(goo, 1, dt * 1.4f); floorMat.SetFloat("_Goo", goo); }
             for (int i = 0; i < plants.Length; i++)
             {
                 ref Plant p = ref plants[i];
@@ -154,6 +156,6 @@ namespace Scrunch
             }
             foreach (var b in floraBatch) b.Flush();
         }
-        void OnDestroy() { if (tex) Destroy(tex); }
+        void OnDestroy() { if (tex) Destroy(tex); if (floorMat) Destroy(floorMat); }
     }
 }

@@ -38,7 +38,7 @@ namespace Scrunch
         public void Build()
         {
             mpb = new MaterialPropertyBlock();
-            Hp = MaxHp;
+            Hp = MaxHp; tool = Game.I.Def.firstLayer;
             lean = new GameObject("Lean").transform; lean.SetParent(transform, false);
             body = new GameObject("Body").transform; body.SetParent(lean, false); body.localPosition = new(0, .55f, 0);
             ball = new MeshKit().Ball(Vector3.zero, Vector3.one * .66f, Palette.Ink, 16).Ring(Vector3.zero, .325f, .03f, Palette.Sun).Ring(Vector3.zero, .325f, .03f, Palette.Cream, new(90, 0, 0)).Spawn("Ball", transform, new(0, .33f, 0)).transform;
@@ -140,11 +140,22 @@ namespace Scrunch
             bool sucking = false;
             if (g.State == State.Playing)
             {
-                float od = OverdriveLeft > 0 ? 2.5f : 1;
+                float od = (OverdriveLeft > 0 ? 2.5f : 1) * (tool == 2 ? 2 : 1); // the brush eats twice as fast
                 budget = room ? Mathf.Min(budget + Upgrades.Rate * od * dt, 6 + Upgrades.Rate * .1f) : 0;
                 float before = budget;
                 int n = g.field.Suck(this, p + transform.forward * Reach * .25f, Reach, ref budget, Upgrades.Power * od);
                 sucking = n > 0 || sinceEat < .25f;
+                if (tool == 2)
+                {
+                    // The brush wipes the slime itself, not just the lumps in it.
+                    Vector3 b = p + transform.forward * .8f; float wide = Reach * .3f;
+                    if (g.ground.At(b + transform.forward * wide * .5f) < .5f && vel.sqrMagnitude > 1)
+                    {
+                        sucking = true;
+                        if (Random.value < dt * 45) g.fx.Dust(b + transform.right * Random.Range(-wide, wide) + Vector3.up * .15f, Random.value < .5f ? Palette.White : Palette.Mint, 1);
+                    }
+                    g.ground.Paint(b, wide);
+                }
                 if (!room && warnT <= 0 && g.field.Nearest(p, out Vector3 near) && (near - p).sqrMagnitude < 6) { warnT = 1.6f; g.fx.Text(p + Vector3.up * 2.6f, "FULL!", Palette.Rose, 1.1f); g.sfx.Play("deny", .5f); }
                 if (sucking && Random.value < dt * 40) g.fx.Swirl(p + Quaternion.Euler(0, Random.value * 360, 0) * Vector3.forward * Reach * .8f, Mouth, OverdriveLeft > 0 ? Palette.Lime : tool == 0 ? Palette.Sky : tool == 2 ? Palette.Mint : Palette.White);
             }
