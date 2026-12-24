@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace Scrunch
 {
-    /// <summary>Gobb: a square toy-truck robot on four ball wheels. Swallows trash in front, presses it in the open bin behind, and stacks the blocks on its head.</summary>
+    /// <summary>Gobb: an upright box robot on two ball wheels. Its front door is its mouth: open to eat, shut to press, open again to toss the block onto its head.</summary>
     public class PlayerBot : MonoBehaviour, IEater
     {
         public const int PerPuck = 20;
         const int Rows = 14;
-        const float BinBack = -.96f, BinMid = -.42f, RamRest = .06f, HeadTop = 1.16f, HeadZ = .45f, Slam = .56f;
+        const float HeadTop = 1.42f, HeadZ = .04f, Shut = .16f, Slam = .62f, Spit = .74f, DoorOpen = 112;
         struct Chunk { public Kind kind; public Vector4 col; public Vector3 slot; public float t; }
         readonly List<Chunk> chunks = new(); readonly Batch[] chunkBatch = new Batch[(int)Kind.Barrel];
-        readonly Transform[] balls = new Transform[4]; Transform ram; int pressN, pressUse; float slam, land;
-        struct Puck { public float value, t; public Vector4 col; public Vector3 from, pos; }
+        readonly Transform[] balls = new Transform[2]; Transform door, ramL, ramR; int pressN, pressUse; float slam, land, doorK, toolK, openT, twist;
+        struct Puck { public float value, t; public Vector4 col; public Vector3 pos; }
         readonly List<Puck> pucks = new();
         Transform lean, body, eyes, antenna, funnel, brush, gunL, gunR, buoy;
         MeshRenderer[] skins;
@@ -26,7 +26,8 @@ namespace Scrunch
         int tool; float toolPop;
 
         public Vector3 Velocity => vel;
-        public Vector3 Mouth => funnel.position;
+        public Vector3 Mouth => body.TransformPoint(new Vector3(0, .5f, .8f));
+        bool Pressing => pressT >= 0;
         public float Hp { get; private set; }
         public float MaxHp => Upgrades.Health;
         public bool Dead => deadT > 0;
@@ -45,12 +46,12 @@ namespace Scrunch
             mpb = new MaterialPropertyBlock();
             Hp = MaxHp; tool = Game.I.Def.firstLayer;
             lean = new GameObject("Lean").transform; lean.SetParent(transform, false);
-            body = new GameObject("Body").transform; body.SetParent(lean, false); body.localPosition = new(0, .3f, 0);
-            for (int i = 0; i < 4; i++)
-                balls[i] = new MeshKit().Ball(Vector3.zero, Vector3.one * .46f, Palette.Ink, 14).Ring(Vector3.zero, .225f, .025f, Palette.Sun).Ring(Vector3.zero, .225f, .025f, Palette.Cream, new(90, 0, 0)).Spawn("Ball wheel", transform, new(i % 2 == 0 ? -.44f : .44f, .23f, i < 2 ? .42f : -.72f)).transform;
+            body = new GameObject("Body").transform; body.SetParent(lean, false); body.localPosition = new(0, .42f, 0);
+            for (int i = 0; i < 2; i++)
+                balls[i] = new MeshKit().Ball(Vector3.zero, Vector3.one * .66f, Palette.Ink, 16).Ring(Vector3.zero, .325f, .03f, Palette.Sun).Ring(Vector3.zero, .325f, .03f, Palette.Cream, new(90, 0, 0)).Spawn("Ball wheel", transform, new(i == 0 ? -.42f : .42f, .33f, -.04f)).transform;
             if (Game.I.Def.water)
             {
-                var f = new MeshKit(); for (int i = -1; i <= 1; i += 2) f.Box(new(i * .74f, 0, -.12f), new(.3f, .3f, 2f), Palette.White, default, .3f).Box(new(i * .74f, 0, .5f), new(.31f, .31f, .3f), Palette.Rose, default, .3f).Box(new(i * .74f, 0, -.72f), new(.31f, .31f, .3f), Palette.Rose, default, .3f);
+                var f = new MeshKit(); for (int i = -1; i <= 1; i += 2) f.Box(new(i * .8f, 0, 0), new(.32f, .32f, 1.5f), Palette.White, default, .3f).Box(new(i * .8f, 0, .42f), new(.33f, .33f, .26f), Palette.Rose, default, .3f).Box(new(i * .8f, 0, -.42f), new(.33f, .33f, .26f), Palette.Rose, default, .3f);
                 buoy = f.Spawn("Floats", transform, new(0, .16f, 0)).transform;
             }
             Dress();
@@ -67,50 +68,63 @@ namespace Scrunch
             squash = 1;
         }
 
-        static readonly Color[] Shell = { Palette.Coral, Palette.Sky, Palette.Grape, Palette.Mint, Palette.Sun };
+        static readonly Color[] Shell = { Palette.Coral, Palette.Sky, Palette.Grape, Palette.Mint, Palette.Rose };
         void Dress()
         {
             tier = Upgrades.Tier;
             for (int i = body.childCount - 1; i >= 0; i--) { body.GetChild(i).gameObject.SetActive(false); Destroy(body.GetChild(i).gameObject); }
             Color s = Shell[tier], dk = s * .75f; dk.a = 1;
-            // A square toy truck: mouth in front, open press bed behind it, flat head that carries the blocks.
-            var k = new MeshKit().Box(new(0, .1f, -.12f), new(1.08f, .2f, 1.86f), Palette.Ink)
-                .Box(new(0, .24f, BinMid), new(.9f, .08f, 1.02f), Palette.InkSoft, default, .02f)
-                .Box(new(.52f, .42f, BinMid), new(.11f, .46f, 1.1f), s).Box(new(-.52f, .42f, BinMid), new(.11f, .46f, 1.1f), s)
-                .Box(new(.52f, .66f, BinMid), new(.14f, .06f, 1.12f), Palette.Cream).Box(new(-.52f, .66f, BinMid), new(.14f, .06f, 1.12f), Palette.Cream)
-                .Box(new(0, .46f, BinBack - .08f), new(1.16f, .56f, .14f), Palette.SteelDark)
-                .Box(new(0, .62f, .45f), new(1.16f, .94f, .62f), s, default, .1f)
-                .Box(new(0, .9f, .75f), new(.96f, .34f, .08f), Palette.Ink)
-                .Box(new(0, .44f, .75f), new(.94f, .42f, .08f), Palette.Sun).Box(new(0, .44f, .775f), new(.8f, .3f, .07f), Palette.Ink)
-                .Box(new(0, HeadTop - .04f, HeadZ), new(.94f, .08f, .66f), Palette.Cream);
-            for (int i = -2; i <= 2; i++) k.Box(new(i * .22f, .46f, BinBack - .155f), new(.1f, .5f, .02f), Palette.Sun, new(0, 0, 24), .02f);
-            if (tier >= 1) k.Box(new(.62f, .6f, .45f), new(.12f, .5f, .44f), dk).Box(new(-.62f, .6f, .45f), new(.12f, .5f, .44f), dk);
-            if (tier >= 2) k.Cyl(new(.5f, .95f, BinBack + .05f), .07f, .09f, .5f, Palette.Steel, default, 9, Palette.Ink).Cyl(new(-.5f, .95f, BinBack + .05f), .07f, .09f, .5f, Palette.Steel, default, 9, Palette.Ink);
-            if (tier >= 3) k.Box(new(0, .14f, .82f), new(1.24f, .14f, .16f), Palette.Rose);
-            if (tier >= 4) for (int i = -1; i <= 1; i += 2) k.Box(new(i * .55f, 1.16f, .45f), new(.08f, .2f, .5f), Palette.White.A(.5f));
+            // An upright box with a hollow belly. Only the front opens.
+            var k = new MeshKit().Box(new(0, .06f, 0), new(1.12f, .14f, 1f), dk)
+                .Box(new(.51f, .48f, 0), new(.12f, .86f, 1f), s).Box(new(-.51f, .48f, 0), new(.12f, .86f, 1f), s)
+                .Box(new(0, .48f, -.45f), new(1.12f, .86f, .12f), s).Box(new(0, .48f, -.37f), new(.92f, .74f, .06f), Palette.InkSoft, default, .02f)
+                .Box(new(0, .15f, .04f), new(.92f, .05f, .84f), Palette.Ink, default, .02f)
+                .Box(new(0, .89f, 0), new(1.14f, .14f, 1.02f), s, default, .1f).Box(new(0, .84f, .44f), new(.9f, .08f, .12f), Palette.Ink, default, .02f)
+                .Box(new(0, .62f, -.52f), new(.6f, .08f, .04f), dk).Box(new(0, .48f, -.52f), new(.6f, .08f, .04f), dk).Box(new(0, .34f, -.52f), new(.6f, .08f, .04f), dk)
+                .Cyl(new(0, .99f, HeadZ), .2f, .16f, .12f, Palette.SteelDark)
+                .Box(new(0, 1.19f, HeadZ), new(.94f, .34f, .6f), s, default, .16f)
+                .Box(new(0, 1.19f, HeadZ + .29f), new(.8f, .25f, .06f), Palette.Ink, default, .1f)
+                .Box(new(0, HeadTop - .04f, HeadZ), new(.8f, .07f, .62f), Palette.Cream);
+            for (int i = 0; i < 5; i++) k.Box(new((i - 2) * .17f, .78f, .47f), new(.12f, .1f, .07f), Palette.White, default, .06f);
+            if (tier >= 1) k.Box(new(0, .1f, -.5f), new(1.2f, .16f, .1f), Palette.SteelDark);
+            if (tier >= 2) k.Cyl(new(.36f, 1f, -.42f), .07f, .09f, .4f, Palette.Steel, default, 9, Palette.Ink).Cyl(new(-.36f, 1f, -.42f), .07f, .09f, .4f, Palette.Steel, default, 9, Palette.Ink);
+            if (tier >= 3) k.Box(new(.5f, 1.19f, HeadZ), new(.1f, .22f, .3f), Palette.Rose).Box(new(-.5f, 1.19f, HeadZ), new(.1f, .22f, .3f), Palette.Rose);
+            if (tier >= 4) for (int i = -1; i <= 1; i += 2) k.Box(new(i * .5f, .92f, .1f), new(.16f, .16f, .6f), Palette.White.A(.5f));
             k.Spawn("Shell", body);
-            var plate = new MeshKit().Box(Vector3.zero, new(.88f, .54f, .12f), Palette.Sun, default, .06f).Cyl(new(.24f, 0, .36f), .06f, .06f, .66f, Palette.Steel, new(90, 0, 0), 9).Cyl(new(-.24f, 0, .36f), .06f, .06f, .66f, Palette.Steel, new(90, 0, 0), 9);
-            for (int i = -1; i <= 1; i++) plate.Box(new(i * .27f, .02f, 0), new(.11f, .55f, .13f), Palette.Ink, new(0, 0, 0), .02f);
-            ram = plate.Spawn("Press plate", body, new(0, .5f, RamRest)).transform;
-            eyes = new MeshKit().Box(new(.21f, 0, 0), new(.17f, .2f, .05f), Palette.Lime.A(0)).Box(new(-.21f, 0, 0), new(.17f, .2f, .05f), Palette.Lime.A(0)).Spawn("Eyes", body, new(0, .9f, .79f)).transform;
-            funnel = new GameObject("Tool").transform; funnel.SetParent(body, false); funnel.localPosition = new(0, .42f, .8f);
+            // The lower jaw: hinged at the floor of the belly, teeth along its lip.
+            var j = new MeshKit().Box(new(0, .31f, 0), new(.9f, .6f, .09f), Palette.Cream, default, .08f).Box(new(0, .31f, -.045f), new(.78f, .5f, .03f), Palette.InkSoft, default, .02f)
+                .Box(new(0, .2f, .05f), new(.6f, .07f, .03f), dk).Box(new(0, .32f, .05f), new(.6f, .07f, .03f), dk);
+            for (int i = 0; i < 4; i++) j.Box(new((i - 1.5f) * .19f, .62f, 0), new(.13f, .11f, .08f), Palette.White, default, .06f);
+            door = j.Spawn("Mouth", body, new(0, .12f, .47f)).transform;
+            // Striped press plates that drive into both sides while the mouth is shut.
+            Transform Ram(int side)
+            {
+                var m = new MeshKit().Cyl(new(side * -.1f, 0, 0), .09f, .09f, .24f, Palette.Steel, new(0, 0, 90), 9).Box(Vector3.zero, new(.09f, .42f, .46f), Palette.Sun, default, .06f);
+                for (int i = -1; i <= 1; i++) m.Box(new(side * .01f, 0, i * .15f), new(.09f, .43f, .06f), Palette.Ink, default, .02f);
+                return m.Spawn("Press plate", body, new(side * .7f, .36f, -.14f)).transform;
+            }
+            ramL = Ram(-1); ramR = Ram(1);
+            eyes = new MeshKit().Box(new(.2f, 0, 0), new(.17f, .17f, .05f), Palette.Lime.A(0)).Box(new(-.2f, 0, 0), new(.17f, .17f, .05f), Palette.Lime.A(0)).Spawn("Eyes", body, new(0, 1.19f, HeadZ + .32f)).transform;
+            funnel = new GameObject("Tool").transform; funnel.SetParent(body, false);
             tools[0] = new MeshKit().Box(new(0, 0, .1f), new(.66f, .2f, .2f), Palette.Rose).Box(new(.24f, 0, .3f), new(.18f, .2f, .32f), Palette.Rose).Box(new(-.24f, 0, .3f), new(.18f, .2f, .32f), Palette.Rose)
-                .Box(new(.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Box(new(-.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Spawn("Magnet", funnel);
-            tools[1] = new MeshKit().Cyl(new(0, 0, .08f), .13f, .25f, .24f, Palette.Steel, new(90, 0, 0), 14, Palette.Ink).Ring(new(0, 0, .2f), .24f, .035f, Palette.Sun, new(90, 0, 0)).Spawn("Vacuum", funnel);
+                .Box(new(.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Box(new(-.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Spawn("Magnet", funnel, new(0, .06f, .1f));
+            tools[1] = new MeshKit().Cyl(new(0, 0, 0), .12f, .14f, .4f, Palette.SteelDark, new(90, 0, 0), 12).Cyl(new(0, 0, .3f), .14f, .28f, .26f, Palette.Steel, new(90, 0, 0), 14, Palette.Ink).Ring(new(0, 0, .43f), .27f, .04f, Palette.Sun, new(90, 0, 0)).Spawn("Vacuum", funnel, new(0, .04f, .05f));
             tools[2] = new GameObject("Scrubber"); tools[2].transform.SetParent(funnel, false);
-            new MeshKit().Box(new(.42f, -.1f, .16f), new(.07f, .1f, .44f), Palette.Steel).Box(new(-.42f, -.1f, .16f), new(.07f, .1f, .44f), Palette.Steel).Spawn("Arms", tools[2].transform);
-            var b = new MeshKit().Cyl(Vector3.zero, .13f, .13f, .76f, Palette.Sun, new(0, 0, 90), 12);
-            for (int i = 0; i < 8; i++) b.Box(Quaternion.Euler(i * 45, 0, 0) * new Vector3(0, .16f, 0), new(.7f, .13f, .07f), i % 2 == 0 ? Palette.Mint : Palette.White, new(i * 45, 0, 0));
-            brush = b.Spawn("Brush", tools[2].transform, new(0, -.13f, .38f)).transform;
+            new MeshKit().Box(new(.42f, -.2f, .36f), new(.07f, .08f, .62f), Palette.Steel, new(48, 0, 0)).Box(new(-.42f, -.2f, .36f), new(.07f, .08f, .62f), Palette.Steel, new(48, 0, 0)).Spawn("Arms", tools[2].transform);
+            var b = new MeshKit().Cyl(Vector3.zero, .15f, .15f, .86f, Palette.Sun, new(0, 0, 90), 12);
+            for (int i = 0; i < 8; i++) b.Box(Quaternion.Euler(i * 45, 0, 0) * new Vector3(0, .19f, 0), new(.8f, .15f, .08f), i % 2 == 0 ? Palette.Mint : Palette.White, new(i * 45, 0, 0));
+            brush = b.Spawn("Brush", tools[2].transform, new(0, -.56f, .72f)).transform;
             for (int i = 0; i < tools.Length; i++) tools[i].SetActive(i == tool);
-            antenna = new MeshKit().Cyl(new(0, .14f, 0), .02f, .015f, .28f, Palette.Ink, default, 6).Ball(new(0, .32f, 0), Vector3.one * .13f, Palette.Sun.A(.4f), 9).Spawn("Antenna", body, new(.5f, 1.06f, .2f)).transform;
-            Transform Gun(float x) => new MeshKit().Ball(Vector3.zero, Vector3.one * .22f, Palette.Ink, 9).Cyl(new(0, 0, .17f), .06f, .08f, .26f, Palette.Steel, new(90, 0, 0), 9, Palette.Sun).Spawn("Gun", body, new(x, .72f, .5f)).transform;
-            gunL = Gun(-.74f); gunR = Gun(.74f);
+            antenna = new MeshKit().Cyl(new(0, .14f, 0), .02f, .015f, .28f, Palette.Ink, default, 6).Ball(new(0, .32f, 0), Vector3.one * .13f, Palette.Sun.A(.4f), 9).Spawn("Antenna", body, new(.36f, HeadTop - .06f, -.2f)).transform;
+            // Stubby arms; the mitts double as blasters.
+            Transform Gun(float x) => new MeshKit().Ball(Vector3.zero, Vector3.one * .24f, Palette.Ink, 10).Cyl(new(0, 0, .2f), .07f, .09f, .3f, Palette.Steel, new(90, 0, 0), 9)
+                .Box(new(0, 0, .4f), new(.2f, .2f, .16f), s).Box(new(.07f, 0, .52f), new(.06f, .16f, .14f), Palette.Sun).Box(new(-.07f, 0, .52f), new(.06f, .16f, .14f), Palette.Sun).Spawn("Arm", body, new(x, .72f, .08f)).transform;
+            gunL = Gun(-.66f); gunR = Gun(.66f);
             skins = body.GetComponentsInChildren<MeshRenderer>(true);
-            transform.localScale = Vector3.one * (1.42f + tier * .05f);
+            transform.localScale = Vector3.one * (1.24f + tier * .04f);
         }
 
-        public void SetTool(int t) { tool = t; toolPop = 1; squash = 1; for (int i = 0; i < tools.Length; i++) tools[i].SetActive(i == t); }
+        public void SetTool(int t) { tool = t; toolPop = 1; squash = 1; openT = 1.6f; for (int i = 0; i < tools.Length; i++) tools[i].SetActive(i == t); }
 
         public void Eat(Kind kind, float value, Vector4 col, bool golden)
         {
@@ -158,7 +172,7 @@ namespace Scrunch
             if (vel.sqrMagnitude > 9 && Random.value < dt * 14) g.fx.Dust(p + Vector3.up * .1f, g.Def.water ? Palette.White : g.Theme.Rim, 1);
 
             // Suction
-            bool room = hopper < (Full ? PerPuck : PerPuck * 2 + Upgrades.Rate * .5f);
+            bool room = hopper < (Full ? PerPuck : Mouthful) && !Pressing;
             bool sucking = false;
             if (g.State == State.Playing)
             {
@@ -170,7 +184,7 @@ namespace Scrunch
                 if (tool == 2)
                 {
                     // The brush wipes the slime itself, not just the lumps in it.
-                    Vector3 b = p + transform.forward * 1.2f; float wide = Reach * .3f;
+                    Vector3 b = p + transform.forward * 1.2f; float wide = Reach * (Pressing ? .2f : .3f);
                     if (g.ground.At(b + transform.forward * wide * .5f) < .5f && vel.sqrMagnitude > 1)
                     {
                         sucking = true;
@@ -178,8 +192,9 @@ namespace Scrunch
                     }
                     g.ground.Paint(b, wide);
                 }
-                if (!room && warnT <= 0 && g.field.Nearest(p, out Vector3 near) && (near - p).sqrMagnitude < 6) { warnT = 1.6f; g.fx.Text(p + Vector3.up * 2.6f, "FULL!", Palette.Rose, 1.1f); g.sfx.Play("deny", .5f); }
-                if (sucking && Random.value < dt * 40) g.fx.Swirl(p + Quaternion.Euler(0, Random.value * 360, 0) * Vector3.forward * Reach * .8f, Mouth, OverdriveLeft > 0 ? Palette.Lime : tool == 0 ? Palette.Sky : tool == 2 ? Palette.Mint : Palette.White);
+                if (sucking && !Pressing) openT = .45f;
+                if (Full && hopper >= PerPuck && warnT <= 0 && g.field.Nearest(p, out Vector3 near) && (near - p).sqrMagnitude < 6) { warnT = 1.6f; g.fx.Text(p + Vector3.up * 2.6f, "FULL!", Palette.Rose, 1.1f); g.sfx.Play("deny", .5f); }
+                if (sucking && !Pressing && Random.value < dt * 40) g.fx.Swirl(p + Quaternion.Euler(0, Random.value * 360, 0) * Vector3.forward * Reach * .8f, Mouth, OverdriveLeft > 0 ? Palette.Lime : tool == 0 ? Palette.Sky : tool == 2 ? Palette.Mint : Palette.White);
             }
             g.sfx.Suction(live ? (sucking ? 1 : .25f) : 0, (OverdriveLeft > 0 ? 1.35f : 1 + Mathf.Min(combo, 60) * .004f) * (tool == 0 ? .6f : tool == 2 ? 1.25f : 1));
 
@@ -192,14 +207,30 @@ namespace Scrunch
             float idle = Mathf.Sin(Time.time * 3.1f) * .02f, move = vel.magnitude / 6;
             Vector3 lv = transform.InverseTransformDirection(vel);
             lean.localRotation = Quaternion.Slerp(lean.localRotation, Quaternion.Euler(lv.z * 2.4f, 0, -lv.x * 3 + Mathf.Sin(Time.time * 13) * move * 3), dt * 10);
-            float sq = squash * .05f * Mathf.Sin(Time.time * 45), strain = pressT >= 0 && pressT < Slam ? Mathf.Sin(Time.time * 60) * .012f : 0;
-            body.localScale = new Vector3(1 + sq * .6f + strain + slam * .05f, 1 + idle - sq - slam * .07f, 1 + sq * .4f + slam * .09f);
+            openT -= dt;
+            bool open = Pressing ? pressT > Slam + .03f : openT > 0 && !(Full && hopper >= PerPuck);
+            float was = doorK; doorK = Mathf.MoveTowards(doorK, open ? 1 : 0, dt * (open ? 8 : 11));
+            if (was > 0 && doorK == 0) { g.sfx.Play("clack", .7f, .55f); squash = Mathf.Max(squash, .6f); }
+            toolK = Mathf.MoveTowards(toolK, Pressing ? 0 : doorK, dt * 9);
+            float swing = Mathf.SmoothStep(0, 1, doorK), reachOut = Mathf.SmoothStep(0, 1, toolK), chew = sucking && !Pressing ? Mathf.Sin(Time.time * 26) * 5 * swing : 0;
+            door.localRotation = Quaternion.Euler(DoorOpen * swing + chew, 0, 0);
+            funnel.localPosition = new Vector3(0, .5f, Mathf.Lerp(-.25f, .42f, reachOut));
+            // Three squeezes and a slam: the whole box gives, and the side plates drive in.
+            float push = 0;
+            if (Pressing && pressT > Shut && pressT < Slam) { float u = (pressT - Shut) / (Slam - Shut); push = (.35f + .65f * u) * Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2.5f)); }
+            else if (Pressing && pressT >= Slam) push = Mathf.Clamp01(1 - (pressT - Slam) / .14f);
+            ramL.localPosition = new Vector3(-.7f + push * .13f, .36f, -.14f); ramR.localPosition = new Vector3(.7f - push * .13f, .36f, -.14f);
+            // Turns its face to the camera to press, so the chomp is never hidden behind its back.
+            twist = Mathf.MoveTowards(twist, Pressing && pressT < .9f ? 1 : 0, dt * 6);
+            body.localRotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(transform.rotation) * Quaternion.Euler(0, 180, 0), Mathf.SmoothStep(0, 1, twist));
+            float sq = squash * .05f * Mathf.Sin(Time.time * 45), strain = push * Mathf.Sin(Time.time * 60) * .015f;
+            body.localScale = new Vector3(1 + sq * .6f + strain + push * .09f, 1 + idle - sq - push * .2f + land * .03f, 1 + sq * .4f + push * .07f);
             antenna.localRotation = Quaternion.Euler(-lv.z * 4 + Mathf.Sin(Time.time * 9) * (2 + move * 6), 0, lv.x * 4);
             blink -= dt; if (blink < -3) blink = .12f;
-            eyes.localScale = new Vector3(1, blink > 0 ? .1f : pressT >= 0 && pressT < .74f ? .35f : 1, 1);
+            eyes.localScale = new Vector3(1, blink > 0 ? .1f : Pressing && pressT < Slam + .1f ? .3f : 1, 1);
             toolPop = Mathf.Max(0, toolPop - dt * 1.8f);
             brush.Rotate(dt * (sucking ? 1100 : 260), 0, 0);
-            funnel.localScale = Vector3.one * (1 + Mathf.Sin(toolPop * Mathf.PI) * 1.1f + (sucking ? .12f + Mathf.Sin(Time.time * 50) * .06f : 0));
+            funnel.localScale = Vector3.one * Mathf.Max(.01f, reachOut) * (1 + Mathf.Sin(toolPop * Mathf.PI) * .7f + (sucking ? .08f + Mathf.Sin(Time.time * 50) * .06f : 0));
             if (buoy) buoy.localPosition = new Vector3(0, .16f + Mathf.Sin(Time.time * 2.4f) * .04f, 0);
             Tint();
             DrawPucks(dt);
@@ -214,44 +245,43 @@ namespace Scrunch
             foreach (var s in skins) if (s) s.SetPropertyBlock(mpb);
         }
 
-        /// <summary>Where the press plate stands during one cycle: squeeze, back off, slam, lift away.</summary>
-        static float RamZ(float u)
-        {
-            const float end = BinBack + .16f, half = BinBack + .42f;
-            if (u < .34f) return Mathf.Lerp(RamRest, half, Mathf.SmoothStep(0, 1, u / .34f));
-            if (u < .46f) return Mathf.Lerp(half, half + .18f, (u - .34f) / .12f);
-            if (u < Slam) { float k = (u - .46f) / (Slam - .46f); return Mathf.Lerp(half + .18f, end, k * k); }
-            if (u < .74f) return end;
-            return Mathf.Lerp(end, RamRest, Mathf.SmoothStep(0, 1, (u - .74f) / .26f));
-        }
+        /// <summary>Pieces per bite. Fast eaters take several blocks' worth, so the mouth is not flapping all the time.</summary>
+        int Mouthful => PerPuck * Mathf.Clamp(Mathf.RoundToInt(Upgrades.Rate * 1.6f / PerPuck), 1, Mathf.Clamp(Upgrades.Cargo - pucks.Count, 1, 5));
 
         void Press(float dt)
         {
             int room = Upgrades.Cargo - pucks.Count;
             if (pressT < 0)
             {
-                // Presses when the bin is full; a part load is only squeezed at the recycler.
-                bool full = hopper >= PerPuck, rest = hopper > 0 && sinceEat > .5f && NearDepot;
+                // Shuts when the belly is full, once the last pieces have flown in. A part load is only pressed at the recycler.
+                bool full = hopper >= Mouthful && (sinceEat > .12f || hopper >= Mouthful + PerPuck), rest = hopper > 0 && sinceEat > .5f && NearDepot;
                 if (room <= 0 || !(full || rest)) return;
-                pressT = 0; pressN = chunks.Count; pressUse = full ? Mathf.Min(hopper / PerPuck, room) * PerPuck : hopper;
+                pressT = 0; pressUse = hopper >= PerPuck ? Mathf.Min(hopper / PerPuck, room) * PerPuck : hopper;
                 Game.I.sfx.Play("hiss", .5f, Random.Range(.95f, 1.05f));
             }
             float was = pressT;
             pressT += dt / (Upgrades.PressTime * (OverdriveLeft > 0 ? .7f : 1));
-            Vector3 back = body.TransformPoint(new Vector3(0, .5f, BinBack + .1f));
-            if (was < .34f && pressT >= .34f) { Game.I.sfx.Play("crunch", .5f, Random.Range(.75f, .85f)); Game.I.fx.Dust(back, Palette.Cream, 3); }
+            Vector3 front = body.TransformPoint(new Vector3(0, .45f, .6f));
+            Color tint = new Color(lastCol.x, lastCol.y, lastCol.z).gamma;
+            for (int i = 0; i < 2; i++)
+            {
+                float beat = Shut + (Slam - Shut) * (.2f + i * .4f);
+                if (was < beat && pressT >= beat) { Game.I.sfx.Play("crunch", .5f, .72f + i * .14f); Game.I.fx.Dust(body.TransformPoint(new Vector3(-.7f, .3f, 0)), Palette.Cream, 2); Game.I.fx.Dust(body.TransformPoint(new Vector3(.7f, .3f, 0)), Palette.Cream, 2); }
+            }
             if (was < Slam && pressT >= Slam)
+            {
+                pressN = Mathf.Min(pressUse, chunks.Count); chunks.RemoveRange(0, pressN);
+                slam = 1;
+                Game.I.sfx.Play("crunch", .9f, Random.Range(.92f, 1.1f)); Game.I.sfx.Play("thud", .5f, 1.3f);
+                Game.I.fx.Sparks(front, tint, 12); Game.I.fx.Shake(.16f);
+            }
+            if (was < Spit && pressT >= Spit)
             {
                 int used = Mathf.Min(pressUse, hopper), made = Mathf.Max(1, used / PerPuck);
                 float val = hopperValue * used / Mathf.Max(1, hopper);
                 hopper -= used; hopperValue -= val;
-                chunks.RemoveRange(0, Mathf.Min(pressN, chunks.Count)); pressN = 0;
-                for (int i = 0; i < made; i++) pucks.Add(new Puck { value = val / made, col = lastCol, t = -.18f - i * .12f, from = new Vector3(0, .5f, BinBack + .07f) });
-                slam = 1;
-                Game.I.sfx.Play("crunch", .9f, Random.Range(.92f, 1.1f)); Game.I.sfx.Play("thud", .5f, 1.3f);
-                Game.I.fx.Sparks(back, (Color)new Color(lastCol.x, lastCol.y, lastCol.z).gamma, 12);
-                Game.I.fx.Dust(back + transform.right * .7f, Palette.White, 4); Game.I.fx.Dust(back - transform.right * .7f, Palette.White, 4);
-                Game.I.fx.Shake(.16f);
+                for (int i = 0; i < made; i++) pucks.Add(new Puck { value = val / made, col = lastCol, t = -.3f - i * .16f });
+                Game.I.sfx.Play("pop", .7f, .6f); Game.I.fx.Dust(front, Palette.White, 5);
                 Game.I.OnPuck();
             }
             if (pressT >= 1) pressT = -1;
@@ -259,29 +289,17 @@ namespace Scrunch
 
         bool NearDepot { get { Vector3 d = Game.I.depot.transform.position - transform.position; d.y = 0; return d.magnitude < Depot.SellRadius; } }
 
-        /// <summary>The trash you can see lying in the open bin, and being squeezed flat by the plate.</summary>
-        void DrawBin(float dt)
+        /// <summary>The trash piling up in the belly, seen through the open mouth.</summary>
+        void DrawBelly(float dt)
         {
             if (Dead) return;
-            float z = RamZ(Mathf.Max(0, pressT)), lift = pressT > .74f ? Mathf.Sin((pressT - .74f) / .26f * Mathf.PI) * .5f : 0;
-            ram.localPosition = new Vector3(0, .5f + lift, z);
-            float s = transform.localScale.x, full = RamRest - BinBack;
-            bool pressing = pressT >= 0 && pressT < Slam;
             for (int i = 0; i < chunks.Count; i++)
             {
                 Chunk c = chunks[i]; c.t = Mathf.Min(1, c.t + dt * 4.5f); chunks[i] = c;
-                bool old = pressing && i < pressN;
-                int n = old || !pressing ? i : i - pressN;
-                float lo = pressing && !old ? z + .08f : BinBack + .06f, hi = old ? z - .07f : RamRest - .07f;
-                if (hi < lo) hi = lo + .02f;
-                float squeeze = old ? Mathf.Clamp((hi - lo) / (full - .13f), .12f, 1) : 1;
-                Vector3 slot = new Vector3(c.slot.x, .32f + Mathf.Min(n, 34) / 34f * .34f + (1 - squeeze) * .1f * c.slot.y, Mathf.Lerp(lo, hi, c.slot.z));
-                if (old) slot += new Vector3(Mathf.Sin(Time.time * 70 + i), Mathf.Cos(Time.time * 61 + i), 0) * .012f;
+                Vector3 slot = new Vector3(c.slot.x * .9f, .24f + Mathf.Min(i, 40) / 40f * .4f, Mathf.Lerp(-.26f, .3f, c.slot.z));
                 float k = Ease.OutCubic(c.t);
-                Vector3 at = Vector3.Lerp(new Vector3(slot.x * .4f, .85f, .16f), slot, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * .3f;
-                // Squash along the bin, whatever way the piece itself is turned.
-                Matrix4x4 mat = body.localToWorldMatrix * Matrix4x4.Translate(at) * Matrix4x4.Scale(new Vector3(1 + (1 - squeeze) * .25f, 1 + (1 - squeeze) * .3f, squeeze)) * Matrix4x4.Rotate(Quaternion.Euler(c.slot.y * 360, c.slot.x * 700, 0)) * Matrix4x4.Scale(Vector3.one * .62f);
-                chunkBatch[(int)c.kind].Add(mat, c.col);
+                Vector3 at = Vector3.Lerp(new Vector3(slot.x * .5f, .45f, .85f), slot, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * .1f;
+                chunkBatch[(int)c.kind].Add(body.localToWorldMatrix * Matrix4x4.TRS(at, Quaternion.Euler(c.slot.y * 360, c.slot.x * 700, 0), Vector3.one * .56f), c.col);
             }
             foreach (var b in chunkBatch) b.Flush();
         }
@@ -309,13 +327,19 @@ namespace Scrunch
         {
             fireT -= dt;
             Enemy e = Game.I.raids.Closest(transform.position, 7.5f);
-            if (!e) return;
+            if (!e)
+            {
+                // Arms swing while rolling and brace upward while pressing.
+                float sw = Mathf.Sin(Time.time * 9) * Mathf.Min(1, vel.magnitude / 4) * 22, up = Pressing ? -55 : 38;
+                gunL.localRotation = Quaternion.Slerp(gunL.localRotation, Quaternion.Euler(up + sw, -8, 0), dt * 14); gunR.localRotation = Quaternion.Slerp(gunR.localRotation, Quaternion.Euler(up - sw, 8, 0), dt * 14);
+                return;
+            }
             Vector3 aim = e.transform.position + Vector3.up * .5f;
             gunL.LookAt(aim); gunR.LookAt(aim);
             if (fireT > 0) return;
             fireT = 1 / (Upgrades.FireRate * (OverdriveLeft > 0 ? 1.6f : 1));
             var gun = Random.value < .5f ? gunL : gunR;
-            Game.I.raids.Fire(gun.position + gun.forward * .3f, aim, Upgrades.Damage, true, 17, e);
+            Game.I.raids.Fire(gun.position + gun.forward * .6f, aim, Upgrades.Damage, true, 17, e);
             Game.I.sfx.Play("laser", .35f, Random.Range(.9f, 1.15f));
         }
 
@@ -349,23 +373,25 @@ namespace Scrunch
 
         void DrawPucks(float dt)
         {
-            DrawBin(dt);
+            DrawBelly(dt);
             if (Dead) return;
             float s = transform.localScale.x;
             for (int i = 0; i < pucks.Count; i++)
             {
                 Puck k = pucks[i];
                 int col = i / Rows, row = i % Rows;
-                Vector3 slot = body.TransformPoint(new Vector3(col % 3 == 0 ? 0 : col % 3 == 1 ? .74f : -.74f, HeadTop + row * .152f, HeadZ));
+                Vector3 slot = body.TransformPoint(new Vector3(col % 3 == 0 ? 0 : col % 3 == 1 ? .76f : -.76f, HeadTop + row * .152f, HeadZ));
                 slot -= vel * (row * row * .0013f); // tall stacks sway behind
-                Vector3 start = body.TransformPoint(k.from); Quaternion turn = transform.rotation;
+                Quaternion turn = body.rotation;
                 float pop = 1;
                 if (k.t < 1)
                 {
-                    // Stands against the rear wall for a beat, then flips over the bin onto the head.
-                    k.t = Mathf.Min(1, k.t + dt * 1.9f); float u = Mathf.Max(0, k.t);
-                    k.pos = Vector3.Lerp(start, slot, Mathf.SmoothStep(0, 1, u)) + Vector3.up * Mathf.Sin(u * Mathf.PI) * 1.5f * s;
-                    turn *= Quaternion.Euler(-90 + u * 450, 0, 0); pop = 1 + Mathf.Sin(u * Mathf.PI) * .25f;
+                    // Slides out of the mouth, then flips up over the face onto the head.
+                    k.t = Mathf.Min(1, k.t + dt * 2.3f); float u = Mathf.Max(0, k.t), slide = Mathf.Clamp01((k.t + .3f) / .3f);
+                    if (k.t < -.3f) { k.pos = body.TransformPoint(new Vector3(0, .35f, 0)); pucks[i] = k; continue; }
+                    Vector3 start = body.TransformPoint(new Vector3(0, .35f, Mathf.Lerp(0, .95f, slide)));
+                    k.pos = Vector3.Lerp(start, slot, Mathf.SmoothStep(0, 1, u)) + (Vector3.up * 1.1f + body.forward * .5f) * (Mathf.Sin(u * Mathf.PI) * s);
+                    turn *= Quaternion.Euler(-360 * u, 0, 0); pop = 1 + Mathf.Sin(u * Mathf.PI) * .25f;
                     if (k.t >= 1) { Game.I.sfx.Play("clack", .6f, .8f + row * .05f); land = 1; }
                 }
                 else { k.pos = Vector3.Lerp(k.pos, slot, 1 - Mathf.Exp(-dt * (36 - row))); if (land > 0) pop = 1 + Mathf.Sin(land * Mathf.PI) * .06f; }

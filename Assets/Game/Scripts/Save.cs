@@ -91,7 +91,7 @@ namespace Scrunch
         public static float Reach => 2.3f + .125f * L(Up.Reach);
         public static float Rate => 11 + 4.5f * L(Up.Suction);
         public static float Power => 6 * Mathf.Pow(1.25f, L(Up.Suction));
-        public static float PressTime => Mathf.Max(.4f, 1.15f * Mathf.Pow(.93f, L(Up.Press)));
+        public static float PressTime => Mathf.Max(.7f, 1.3f * Mathf.Pow(.94f, L(Up.Press)));
         public static int Cargo => 5 + L(Up.Cargo);
         public static float Speed => 5.2f + .24f * L(Up.Speed);
         public static float Damage => 4 * Mathf.Pow(1.27f, L(Up.Blaster));
