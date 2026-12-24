@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Scrunch
 {
-    public enum Kind { Can, Bottle, Carton, Bag, Tire, Gear, Boot, Chip, Panel, Sludge, Barrel, Fridge, Wreck }
+    public enum Kind { Can, Bottle, Carton, Bag, Tire, Gear, Boot, Chip, Panel, Sludge, Bolt, Pipe, Slime, Core, Bone, Barrel, Fridge, Wreck }
 
     public interface IEater
     {
@@ -11,7 +11,7 @@ namespace Scrunch
         void Eat(Kind kind, float value, Vector4 color, bool golden);
     }
 
-    /// <summary>All the trash in a level: plain structs, drawn in batches, so a level can hold well over a thousand pieces.</summary>
+    /// <summary>All the trash in a level, in three sorted layers: plain structs, drawn in batches, so a level can hold well over a thousand pieces.</summary>
     public class TrashField : MonoBehaviour
     {
         enum S : byte { Gone, Idle, Sucked, Falling }
@@ -19,16 +19,26 @@ namespace Scrunch
         {
             public Vector3 pos, vel, from;
             public Quaternion rot;
-            public float scale, t, dur, hp, maxHp, heapY, spin;
+            public float scale, t, dur, hp, maxHp, heapY, lift, spin;
             public Vector4 col;
             public Kind kind;
             public S state;
             public short heap;
+            public sbyte layer; // 0 iron, 1 plastic and paper, 2 gunk, -1 loose scrap any tool can take
             public bool counted, golden;
             public IEater eater;
         }
 
-        public const int BigWeight = 6;
+        public const int BigWeight = 6, Layers = 3;
+        readonly int[] layerTotal = new int[Layers], layerDone = new int[Layers];
+        readonly float[] lit = { 1, 0, 0 };
+        float openedAt = -9;
+        Vector3 openedFrom;
+        /// <summary>The layer that can be collected now. The ones under it stay locked.</summary>
+        public int Layer { get; private set; }
+        public float LayerProgress(int l) => layerTotal[l] == 0 ? 1 : (float)layerDone[l] / layerTotal[l];
+        public bool Done => Layer == Layers - 1 && LayerProgress(Layer) >= Game.I.cleanGoal;
+        bool Locked(in Item it) => it.layer > Layer;
         Item[] items;
         int[] heapLeft, heapTotal;
         Batch[] batches;
@@ -50,10 +60,15 @@ namespace Scrunch
 
             var r = new System.Random(d.seed);
             float F(float a, float b) => a + (float)r.NextDouble() * (b - a);
-            Kind[] small = d.water ? new[] { Kind.Bottle, Kind.Can, Kind.Bag, Kind.Sludge, Kind.Sludge, Kind.Sludge, Kind.Tire, Kind.Boot }
-                : d.place == Place.Earth ? new[] { Kind.Can, Kind.Bottle, Kind.Carton, Kind.Bag, Kind.Tire, Kind.Boot, Kind.Carton, Kind.Can }
-                : new[] { Kind.Gear, Kind.Chip, Kind.Panel, Kind.Can, Kind.Tire, Kind.Panel, Kind.Carton, Kind.Chip };
-            items = new Item[d.smallTrash + d.bigTrash + 500];
+            bool earth = d.place == Place.Earth;
+            Kind[][] kinds =
+            {
+                new[] { Kind.Can, Kind.Gear, Kind.Bolt, Kind.Pipe, Kind.Can, Kind.Bolt },
+                earth ? new[] { Kind.Bottle, Kind.Carton, Kind.Bag, Kind.Tire, Kind.Boot, Kind.Bottle, Kind.Carton } : new[] { Kind.Panel, Kind.Chip, Kind.Carton, Kind.Bottle, Kind.Bag, Kind.Tire },
+                earth && !d.water ? new[] { Kind.Sludge, Kind.Slime, Kind.Core, Kind.Bone } : new[] { Kind.Sludge, Kind.Slime, Kind.Sludge },
+            };
+            int small = d.smallTrash / Layers * Layers;
+            items = new Item[small + d.bigTrash + 500];
             heapLeft = new int[d.heaps]; heapTotal = new int[d.heaps];
             var centres = new Vector3[d.heaps];
             float lim = d.halfSize - 1.2f;
@@ -69,40 +84,48 @@ namespace Scrunch
             }
             for (int h = 0; h < d.heaps; h++) centres[h] = Spot(6.5f);
 
-            for (int i = 0; i < d.smallTrash; i++)
+            // Every spot is a real stack of three: gunk on the floor, plastic and paper on it, iron on top.
+            for (int i = 0; i < small; i += Layers)
             {
-                var it = new Item { state = S.Idle, counted = true, heap = -1, kind = small[r.Next(small.Length)] };
-                if (d.heaps > 0 && r.NextDouble() < .5)
+                int h = d.heaps > 0 && r.NextDouble() < .5 ? r.Next(d.heaps) : -1;
+                Vector3 spot; float hill = 0;
+                if (h >= 0)
                 {
-                    int h = r.Next(d.heaps);
                     float rad = Mathf.Sqrt(F(0, 1)) * 2.6f, a = F(0, 6.283f);
-                    it.pos = centres[h] + new Vector3(Mathf.Cos(a) * rad, 0, Mathf.Sin(a) * rad);
-                    it.pos.x = Mathf.Clamp(it.pos.x, -lim, lim); it.pos.z = Mathf.Clamp(it.pos.z, -lim, lim);
-                    it.heap = (short)h; heapTotal[h]++; heapLeft[h]++;
-                    it.heapY = water ? 0 : (1 - rad / 2.6f) * 1.9f * F(.3f, 1);
+                    spot = centres[h] + new Vector3(Mathf.Cos(a) * rad, 0, Mathf.Sin(a) * rad);
+                    hill = water ? 0 : (1 - rad / 2.6f) * 1.5f * F(.5f, 1);
                 }
-                else it.pos = Spot(3.6f);
-                it.scale = F(.85f, 1.25f);
-                it.golden = r.NextDouble() < .012;
-                Dress(ref it, r);
-                items[i] = it;
+                else spot = Spot(3.6f);
+                for (int l = 0; l < Layers; l++)
+                {
+                    var it = new Item { state = S.Idle, counted = true, heap = (short)h, layer = (sbyte)l, kind = kinds[l][r.Next(kinds[l].Length)] };
+                    it.pos = spot + new Vector3(F(-.4f, .4f), 0, F(-.4f, .4f));
+                    it.pos.x = Mathf.Clamp(it.pos.x, -lim, lim); it.pos.z = Mathf.Clamp(it.pos.z, -lim, lim);
+                    if (h >= 0) { heapTotal[h]++; heapLeft[h]++; }
+                    it.lift = (Layers - 1 - l) * (water ? .09f : .19f);
+                    it.heapY = hill * (1 - l * .3f);
+                    it.pos.y = it.lift + it.heapY;
+                    it.scale = F(.85f, 1.25f) * (l == Layers - 1 ? 1.25f : 1);
+                    it.golden = r.NextDouble() < .012;
+                    Dress(ref it, r);
+                    items[i + l] = it; layerTotal[l]++;
+                }
             }
             for (int i = 0; i < d.bigTrash; i++)
             {
-                var it = new Item { state = S.Idle, counted = true, heap = -1, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(7), scale = 1 };
+                var it = new Item { state = S.Idle, counted = true, heap = -1, layer = 0, kind = (Kind)((int)Kind.Barrel + (water ? 0 : r.Next(3))), pos = Spot(7), scale = 1 };
                 it.maxHp = it.hp = (it.kind == Kind.Barrel ? 5 : it.kind == Kind.Fridge ? 8 : 13) * Mathf.Pow(1.2f, Mathf.Min(Game.Level, 30) - 1);
                 Dress(ref it, r);
-                items[d.smallTrash + i] = it;
+                items[small + i] = it; layerTotal[0] += BigWeight;
             }
-            cursor = d.smallTrash + d.bigTrash;
-            total = d.smallTrash + d.bigTrash * BigWeight;
+            total = small + d.bigTrash * BigWeight;
         }
 
         static void Dress(ref Item it, System.Random r)
         {
             float yaw = (float)r.NextDouble() * 360;
             it.rot = Quaternion.Euler(Big(it.kind) || it.kind == Kind.Sludge ? 0 : (float)(r.NextDouble() - .5) * 70, yaw, Big(it.kind) || it.kind == Kind.Sludge ? 0 : (float)(r.NextDouble() - .5) * 70);
-            it.col = it.golden ? new Vector4(1.6f, 1.05f, .18f, 1.12f) : it.kind == Kind.Sludge ? Vector4.one : Palette.Trash[r.Next(Palette.Trash.Length)].Lin();
+            it.col = it.golden ? new Vector4(1.6f, 1.05f, .18f, 1.12f) : it.kind == Kind.Sludge ? Vector4.one : (it.layer == 0 ? Palette.Iron : it.layer == 2 ? it.kind == Kind.Slime ? Palette.Gunk : Palette.Food : Palette.Trash)[r.Next(4 * (it.layer == 1 || it.layer < 0 ? 2 : 1))].Lin();
             it.spin = (float)r.NextDouble() * 6.28f;
         }
 
@@ -118,7 +141,7 @@ namespace Scrunch
                 for (int s = 0; s < 500; s++) { int q = baseI + (cursor + s) % 500; if (items[q].state == S.Gone) { slot = q; cursor = q - baseI + 1; break; } }
                 if (slot < 0) return;
                 float a = (float)r.NextDouble() * 6.283f, f = force * (.4f + .6f * (float)r.NextDouble());
-                var it = new Item { state = S.Falling, heap = -1, kind = k[r.Next(k.Length)], pos = at + Vector3.up * .6f, scale = .9f, vel = new Vector3(Mathf.Cos(a) * f * .7f, f * 1.1f, Mathf.Sin(a) * f * .7f), golden = r.NextDouble() < .04 };
+                var it = new Item { state = S.Falling, heap = -1, layer = -1, kind = k[r.Next(k.Length)], pos = at + Vector3.up * .6f, scale = .9f, vel = new Vector3(Mathf.Cos(a) * f * .7f, f * 1.1f, Mathf.Sin(a) * f * .7f), golden = r.NextDouble() < .04 };
                 Dress(ref it, r);
                 items[slot] = it;
             }
@@ -133,6 +156,7 @@ namespace Scrunch
             {
                 ref Item it = ref items[i];
                 if (it.state != S.Idle && !(it.state == S.Falling && it.t > .35f)) continue;
+                if (Locked(it)) continue;
                 float dx = it.pos.x - c.x, dz = it.pos.z - c.z;
                 if (Big(it.kind))
                 {
@@ -140,12 +164,11 @@ namespace Scrunch
                     if (dx * dx + dz * dz > rr * rr) continue;
                     it.hp -= power * dt;
                     it.t = 1;
-                    ground.Paint(it.pos, 1.2f * dt * 3);
                     if (Random.value < dt * 20) Game.I.fx.Dust(it.pos + Vector3.up * .8f, Palette.Cream, 1);
                     if (it.hp <= 0)
                     {
                         it.state = S.Gone; Count(ref it);
-                        ground.Paint(it.pos, 3f);
+                        ground.Paint(it.pos, 3f, Tidy(0));
                         Burst(it.pos, it.kind == Kind.Barrel ? 9 : it.kind == Kind.Fridge ? 14 : 20, 6);
                         Game.I.fx.Boom(it.pos + Vector3.up * .5f, Palette.Sun, 1.2f);
                         Game.I.sfx.Play("break", 1, .9f + Random.value * .2f);
@@ -154,7 +177,7 @@ namespace Scrunch
                 }
                 if (budget < 1 || dx * dx + dz * dz > r2) continue;
                 budget--; started++;
-                Take(ref it, e, .22f + Mathf.Sqrt(dx * dx + dz * dz) * .055f);
+                Take(ref it, e, (it.layer == 0 ? .16f : .22f) + Mathf.Sqrt(dx * dx + dz * dz) * .055f);
             }
             return started;
         }
@@ -163,10 +186,27 @@ namespace Scrunch
         {
             it.from = it.pos; it.t = 0; it.dur = dur; it.eater = e; it.state = S.Sucked;
             if (it.heap >= 0) heapLeft[it.heap]--;
-            if (it.counted) ground.Paint(it.pos, 1.55f);
+            if (it.counted) ground.Paint(it.pos, 1.55f, Tidy(it.layer));
             Count(ref it);
         }
-        void Count(ref Item it) { if (it.counted) { cleared += Big(it.kind) ? BigWeight : 1; it.counted = false; } }
+        void Count(ref Item it) { if (!it.counted) return; int w = Big(it.kind) ? BigWeight : 1; cleared += w; layerDone[it.layer] += w; it.counted = false; }
+        /// <summary>Upper layers only loosen the grime. The last one turns the ground green.</summary>
+        static float Tidy(int layer) => layer == 0 ? .07f : layer == 1 ? .15f : 1;
+
+        /// <summary>The current layer is as good as gone: sweep up its last pieces and unlock the next.</summary>
+        void NextLayer()
+        {
+            var g = Game.I;
+            for (int i = 0; i < items.Length; i++)
+            {
+                ref Item it = ref items[i];
+                if (it.state != S.Idle || it.layer != Layer) continue;
+                if (Big(it.kind)) { it.state = S.Gone; Count(ref it); g.fx.Boom(it.pos + Vector3.up * .5f, Palette.Sun, 1); Burst(it.pos, 8); continue; }
+                Take(ref it, g.player, .5f + Random.value * .6f);
+            }
+            Layer++; openedAt = Time.time; openedFrom = g.player.transform.position;
+            g.OnLayer(Layer);
+        }
 
         /// <summary>End of level: every last piece swirls into the robot.</summary>
         public void TakeEverything(IEater e)
@@ -185,7 +225,7 @@ namespace Scrunch
             float best = float.MaxValue; at = p;
             for (int i = 0; i < items.Length; i++)
             {
-                if (items[i].state != S.Idle || (!bigToo && Big(items[i].kind))) continue;
+                if (items[i].state != S.Idle || Locked(items[i]) || (!bigToo && Big(items[i].kind))) continue;
                 float d = (items[i].pos - p).sqrMagnitude;
                 if (d < best) { best = d; at = items[i].pos; }
             }
@@ -200,6 +240,9 @@ namespace Scrunch
             Vector3 pv = Game.I.player ? Game.I.player.Velocity : Vector3.zero;
             float lim = Game.I.Half - .5f;
             int live = 0;
+            if (Layer < Layers - 1 && Game.I.State == State.Playing && !Game.I.player.Dead && LayerProgress(Layer) >= Game.I.cleanGoal) NextLayer();
+            for (int l = 0; l < Layers; l++) lit[l] = Mathf.MoveTowards(lit[l], l <= Layer ? 1 : 0, dt * 1.6f);
+            float pull = Game.I.State == State.Playing && Layer == 0 ? Game.I.player.Reach * 1.3f : 0; pull *= pull;
             for (int i = 0; i < items.Length; i++)
             {
                 ref Item it = ref items[i];
@@ -207,24 +250,26 @@ namespace Scrunch
                 live++;
                 Vector3 p = it.pos, s = Vector3.one * it.scale;
                 Quaternion rot = it.rot;
+                Vector4 col = it.col;
+                if (it.layer > 0 && lit[it.layer] < 1) { float k = Mathf.Lerp(.3f, 1, lit[it.layer]); col = new Vector4(col.x * k, col.y * k, col.z * k * .95f, col.w); }
                 switch (it.state)
                 {
                     case S.Idle:
                         if (it.heap >= 0)
                         {
-                            float want = it.heapY * heapLeft[it.heap] / Mathf.Max(1, heapTotal[it.heap]);
+                            float want = it.lift + it.heapY * heapLeft[it.heap] / Mathf.Max(1, heapTotal[it.heap]);
                             it.pos.y = Mathf.MoveTowards(it.pos.y, want, dt * 3);
                         }
                         p = it.pos;
                         float ddx = p.x - cam.x, ddz = p.z - cam.z, dd = ddx * ddx + ddz * ddz;
-                        if (dd < .8f && !Big(it.kind))
+                        if (dd < .8f && !Big(it.kind) && !Locked(it))
                         {
                             // The robot shoves trash it can't swallow yet.
                             it.pos.x = Mathf.Clamp(p.x + (ddx * 3 + pv.x * .5f) * dt * 2, -lim, lim);
                             it.pos.z = Mathf.Clamp(p.z + (ddz * 3 + pv.z * .5f) * dt * 2, -lim, lim);
                         }
                         if (water) { p.y += Mathf.Sin(time * 1.7f + it.spin) * .07f - .03f; rot = Quaternion.Euler(Mathf.Sin(time * 1.3f + it.spin) * 8, 0, 0) * rot; }
-                        if (it.kind == Kind.Sludge) { float w = 1 + Mathf.Sin(time * 2.2f + it.spin) * .1f; s = new Vector3(it.scale * w, it.scale / w, it.scale * w); }
+                        if (it.kind == Kind.Sludge || it.kind == Kind.Slime) { float w = 1 + Mathf.Sin(time * 2.2f + it.spin) * .1f; s = new Vector3(it.scale * w, it.scale / w, it.scale * w); }
                         if (Big(it.kind))
                         {
                             if (it.t > 0)
@@ -236,6 +281,14 @@ namespace Scrunch
                             }
                         }
                         else if (dd > 21 * 21) continue;
+                        // Iron just outside the magnet's grip stands up and rattles.
+                        else if (it.layer == 0 && dd < pull) { p.y += .1f + Mathf.Abs(Mathf.Sin(time * 31 + it.spin)) * .07f; rot = Quaternion.Euler(Mathf.Sin(time * 44 + it.spin) * 16, 0, Mathf.Cos(time * 39 + it.spin) * 16) * rot; }
+                        if (it.layer == Layer && time - openedAt < 3)
+                        {
+                            // A freshly unlocked layer hops in a wave rolling out from the robot.
+                            float w = (time - openedAt - new Vector2(p.x - openedFrom.x, p.z - openedFrom.z).magnitude * .05f) / .45f;
+                            if (w > 0 && w < 1) p.y += Mathf.Sin(w * Mathf.PI) * .7f;
+                        }
                         if (it.golden) p.y += .15f + Mathf.Sin(time * 4 + it.spin) * .08f;
                         break;
                     case S.Falling:
@@ -257,15 +310,17 @@ namespace Scrunch
                             continue;
                         }
                         // Accelerating spiral toward the mouth, stretching on the way in.
-                        float e = it.t * it.t * it.t;
+                        // Iron snaps straight to the magnet; gunk smears along the floor into the brush.
+                        bool iron = it.layer == 0, gunk = it.layer == 2;
+                        float e = iron ? it.t * it.t : it.t * it.t * it.t;
                         Vector3 m = it.eater.Mouth, line = m - it.from, side = Vector3.Cross(Vector3.up, line).normalized;
-                        p = it.from + line * e + Vector3.up * (Mathf.Sin(it.t * Mathf.PI) * .7f) + side * (Mathf.Sin(it.t * Mathf.PI * 1.5f + it.spin) * .35f * (1 - it.t));
-                        rot = Quaternion.Euler(it.t * 500, it.t * 720, 0) * it.rot;
-                        s *= Mathf.Lerp(1.1f, .35f, it.t * it.t);
+                        p = it.from + line * e + Vector3.up * (Mathf.Sin(it.t * Mathf.PI) * (iron ? .45f : gunk ? .12f : .7f)) + side * (Mathf.Sin(it.t * Mathf.PI * 1.5f + it.spin) * (iron ? .06f : .35f) * (1 - it.t));
+                        if (gunk) { if (line.sqrMagnitude > .01f) rot = Quaternion.LookRotation(line); s = Vector3.Scale(s, new Vector3(1 - it.t * .6f, 1 - it.t * .3f, 1 + it.t * .9f)); }
+                        else { rot = Quaternion.Euler(it.t * 500, it.t * 720, 0) * it.rot; s *= Mathf.Lerp(1.1f, iron ? .6f : .35f, it.t * it.t); }
                         it.pos = p;
                         break;
                 }
-                batches[(int)it.kind].Add(Matrix4x4.TRS(p, rot, s), it.col);
+                batches[(int)it.kind].Add(Matrix4x4.TRS(p, rot, s), col);
             }
             LiveCount = live;
             foreach (var b in batches) b.Flush();
@@ -287,6 +342,11 @@ namespace Scrunch
                 case Kind.Chip: m.Box(new(0, .06f, 0), new(.36f, .06f, .3f), Palette.Mint, default, .05f).Box(new(0, .11f, 0), new(.16f, .07f, .14f), W).Box(new(.13f, .1f, .08f), new(.05f, .06f, .05f), Palette.Sun); break;
                 case Kind.Panel: m.Box(new(0, .06f, 0), new(.5f, .05f, .32f), Palette.Sky, default, .05f).Box(new(0, .09f, 0), new(.03f, .02f, .32f), W).Box(new(0, .09f, 0), new(.5f, .02f, .03f), W); break;
                 case Kind.Sludge: m.Ball(new(0, .02f, 0), new(.62f, .3f, .55f), Palette.Sludge, 11).Ball(new(.2f, .05f, .16f), new(.26f, .2f, .26f), Palette.Hex("57553A"), 8).Ball(new(-.14f, .12f, .02f), new(.1f, .08f, .1f), Palette.Hex("8B8A5C"), 6); break;
+                case Kind.Bolt: m.Cyl(new(0, .06f, 0), .06f, .06f, .4f, W, new(0, 0, 90), 8).Cyl(new(-.21f, .06f, 0), .14f, .14f, .1f, W, new(0, 0, 90), 6).Cyl(new(.12f, .06f, 0), .12f, .12f, .09f, G, new(0, 0, 90), 6); break;
+                case Kind.Pipe: m.Cyl(new(0, .1f, 0), .09f, .09f, .55f, W, new(0, 0, 90), 10, I).Cyl(new(-.26f, .1f, 0), .125f, .125f, .1f, G, new(0, 0, 90), 10, I).Cyl(new(.26f, .1f, 0), .125f, .125f, .1f, G, new(0, 0, 90), 10, I); break;
+                case Kind.Slime: m.Ball(new(0, .02f, 0), new(.6f, .24f, .56f), W, 11).Ball(new(-.2f, .05f, .14f), new(.28f, .2f, .28f), W, 8).Ball(new(.17f, .1f, -.05f), new(.12f, .1f, .12f), Palette.Cream, 6).Ball(new(.02f, .12f, .14f), new(.08f, .07f, .08f), Palette.Cream, 6); break;
+                case Kind.Core: m.Cyl(new(0, .16f, 0), .07f, .07f, .2f, Palette.Cream, default, 8).Ball(new(0, .28f, 0), new(.26f, .12f, .26f), W, 9).Ball(new(0, .06f, 0), new(.24f, .12f, .24f), W, 9).Cyl(new(.02f, .37f, 0), .015f, .015f, .1f, Palette.Wood, new(0, 0, -15), 5); break;
+                case Kind.Bone: m.Cyl(new(0, .07f, 0), .025f, .025f, .46f, Palette.Cream, new(0, 0, 90), 6).Box(new(-.1f, .07f, 0), new(.04f, .04f, .24f), Palette.Cream).Box(new(0, .07f, 0), new(.04f, .04f, .2f), Palette.Cream).Box(new(.1f, .07f, 0), new(.04f, .04f, .15f), Palette.Cream).Ball(new(-.25f, .08f, 0), new(.2f, .14f, .18f), Palette.Cream, 8).Box(new(.25f, .07f, 0), new(.1f, .04f, .2f), Palette.Cream); break;
                 case Kind.Barrel: m.Cyl(new(0, .55f, 0), .42f, .42f, 1.05f, W, default, 14, G).Ring(new(0, .3f, 0), .42f, .04f, G).Ring(new(0, .8f, 0), .42f, .04f, G).Box(new(0, .55f, .41f), new(.3f, .3f, .06f), Palette.Sun, new(0, 0, 45)); break;
                 case Kind.Fridge:
                     if (place == Place.Earth) m.Box(new(0, .85f, 0), new(1, 1.7f, .8f), W).Box(new(0, 1.2f, .41f), new(.92f, .02f, .02f), I).Box(new(.35f, 1.4f, .44f), new(.06f, .3f, .08f), G).Box(new(.35f, .85f, .44f), new(.06f, .4f, .08f), G);

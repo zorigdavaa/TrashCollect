@@ -13,10 +13,10 @@ namespace Scrunch
     public class UI : MonoBehaviour
     {
         RectTransform root, hud, panel, stick, knob, coinIcon, flyers;
-        Image fade, bar, odFill, hpFill, dhpFill, bossFill, cargoFill, flashImg;
+        Image fade, odFill, hpFill, dhpFill, bossFill, cargoFill, flashImg;
         TMP_Text coins, levelTxt, pct, banner, bannerSub, cargo, hint, bossName;
         RectTransform hpBox, dhpBox, bossBox, odBox, bannerBox, upBtn, hintBox, upDot, cargoBox;
-        double shown; float bannerT, coinBump, shownBar;
+        double shown; float bannerT, coinBump; readonly Image[] layerFill = new Image[3], layerIcon = new Image[3]; readonly float[] shownBar = new float[3];
         Coroutine bannerCo;
         static Sprite round, circle; static readonly Dictionary<string, Sprite> icons = new();
         readonly List<(RectTransform t, Vector2 from, float time, float delay)> coinsFlying = new();
@@ -58,6 +58,8 @@ namespace Scrunch
                 "coin" => (x, y) => Mathf.Max(Cr(x, y, 0, 0, .8f), -(Mathf.Abs(Cr(x, y, 0, 0, .55f)) - .055f)),
                 "drone" => (x, y) => M(Bx(x, y, 0, -.12f, .36f, .24f, .2f), Bx(x, y, -.48f, .36f, .32f, .07f, .06f), Bx(x, y, .48f, .36f, .32f, .07f, .06f), Seg(x, y, -.48f, .3f, -.2f, 0, .05f), Seg(x, y, .48f, .3f, .2f, 0, .05f)),
                 "turret" => (x, y) => M(Cr(x, y, -.1f, .1f, .36f), Seg(x, y, 0, .15f, .66f, .42f, .12f), Bx(x, y, -.1f, -.5f, .46f, .16f, .06f)),
+                "magnet" => (x, y) => { float d = Mathf.Abs(new Vector2(x, y + .1f).magnitude - .5f) - .19f; float arc = Mathf.Max(d, y + .1f); return M(arc, Bx(x, y, -.5f, .2f, .19f, .34f, .02f), Bx(x, y, .5f, .2f, .19f, .34f, .02f)); },
+                "drop" => (x, y) => M(Cr(x, y, 0, -.22f, .5f), Mathf.Max(Mathf.Abs(x) * .86f + (y - .78f) * .5f, -y - .1f)),
                 "pause" => (x, y) => M(Bx(x, y, -.28f, 0, .15f, .5f, .08f), Bx(x, y, .28f, 0, .15f, .5f, .08f)),
                 "up" => (x, y) => M(Seg(x, y, 0, .55f, 0, -.55f, .13f), Seg(x, y, 0, .55f, -.42f, .1f, .13f), Seg(x, y, 0, .55f, .42f, .1f, .13f)),
                 "play" => (x, y) => Mathf.Max(-x - .42f, Mathf.Abs(y) * .87f + x * .5f - .33f) - .08f,
@@ -135,11 +137,16 @@ namespace Scrunch
             coins = Txt("0", cp.transform, L, new(96, 0), new(195, 80), 48, Palette.White, TextAlignmentOptions.Left);
             Btn("", hud, TR, new(-28, -28), new(96, 96), Palette.Cream, OpenPause, 0, "pause");
             levelTxt = Txt("", hud, T, new(0, -146), new(900, 60), 40, Palette.White, TextAlignmentOptions.Center, true);
-            bar = Bar("Clean bar", hud, T, new(0, -206), new(640, 50), Palette.Mint, out _);
-            pct = Txt("0%", bar.transform.parent, C, Vector2.zero, new(300, 50), 32, Palette.White);
-            odFill = Bar("Overdrive", hud, T, new(0, -264), new(420, 26), Palette.Lime, out odBox);
-            bossFill = Bar("Boss", hud, T, new(0, -330), new(760, 46), Palette.Rose, out bossBox); bossName = Txt("", bossBox, C, Vector2.zero, new(700, 46), 30, Palette.White); bossBox.gameObject.SetActive(false);
-            dhpFill = Bar("Recycler health", hud, T, new(0, -300), new(420, 40), Palette.Sky, out dhpBox); Txt("RECYCLER", dhpBox, C, Vector2.zero, new(400, 40), 24, Palette.White); dhpBox.gameObject.SetActive(false);
+            string[] li = { "magnet", "swirl", "drop" };
+            for (int i = 0; i < 3; i++)
+            {
+                layerFill[i] = Bar(Game.LayerNames[i] + " bar", hud, T, new((i - 1) * 232, -206), new(216, 50), Game.LayerColors[i], out var lb);
+                layerIcon[i] = Img("Badge", lb, L, new(-8, 0), Vector2.one * 66, Game.LayerColors[i], circle); Img("Icon", layerIcon[i].transform, C, Vector2.zero, Vector2.one * 44, Palette.Ink, Icon(li[i]));
+            }
+            pct = Txt("", hud, T, new(0, -258), new(700, 44), 32, Palette.White, TextAlignmentOptions.Center, true);
+            odFill = Bar("Overdrive", hud, T, new(0, -308), new(420, 26), Palette.Lime, out odBox);
+            bossFill = Bar("Boss", hud, T, new(0, -374), new(760, 46), Palette.Rose, out bossBox); bossName = Txt("", bossBox, C, Vector2.zero, new(700, 46), 30, Palette.White); bossBox.gameObject.SetActive(false);
+            dhpFill = Bar("Recycler health", hud, T, new(0, -344), new(420, 40), Palette.Sky, out dhpBox); Txt("RECYCLER", dhpBox, C, Vector2.zero, new(400, 40), 24, Palette.White); dhpBox.gameObject.SetActive(false);
             cargoFill = Bar("Cargo", hud, Vector2.zero, new(28, 52), new(400, 64), Palette.Sun, out cargoBox); cargo = Txt("", cargoBox, C, Vector2.zero, new(370, 58), 32, Palette.White);
             hpFill = Bar("Health", hud, Vector2.zero, new(28, 126), new(400, 38), Palette.Rose, out hpBox); hpBox.gameObject.SetActive(false);
             upBtn = Btn("UPGRADE", hud, BR, new(-28, 40), new(330, 130), Palette.Sun, OpenShop, 36, "up");
@@ -198,7 +205,13 @@ namespace Scrunch
                 f.t.position = Vector2.Lerp(Vector2.Lerp(f.t.position, f.from, Mathf.Clamp01(1 - f.time * 4)), coinIcon.position, f.time * f.time * f.time); coinsFlying[i] = f;
             }
             if (!hud.gameObject.activeSelf || !g.player) return;
-            shownBar = Mathf.Lerp(shownBar, g.Cleaned ? 1 : g.field.Progress / g.cleanGoal, dt * 8); Fill(bar, shownBar); pct.text = Mathf.FloorToInt(Mathf.Clamp01(shownBar + .002f) * 100) + "%";
+            int lay = g.field.Layer;
+            for (int i = 0; i < 3; i++)
+            {
+                shownBar[i] = Mathf.Lerp(shownBar[i], g.Cleaned || i < lay ? 1 : g.field.LayerProgress(i) / g.cleanGoal, dt * 8); Fill(layerFill[i], shownBar[i]);
+                layerIcon[i].color = i <= lay ? Game.LayerColors[i] : Palette.SteelDark; layerIcon[i].rectTransform.localScale = Vector3.one * (i == lay && !g.Cleaned ? 1.15f + Mathf.Sin(Time.unscaledTime * 4) * .06f : .9f);
+            }
+            pct.text = Game.LayerNames[lay] + "  " + Mathf.FloorToInt(Mathf.Clamp01(shownBar[lay] + .002f) * 100) + "%";
             bool od = g.player.OverdriveLeft > 0; Fill(odFill, od ? g.player.OverdriveLeft / 7 : g.player.Overdrive); odFill.color = od ? Color.Lerp(Palette.Lime, Palette.White, Mathf.PingPong(Time.unscaledTime * 6, 1)) : Palette.Lime;
             int cap = Upgrades.Cargo; Fill(cargoFill, (g.player.PuckCount + Mathf.Min(1, g.player.Hopper / (float)PlayerBot.PerPuck) * .99f) / cap); cargo.text = g.player.Full ? "FULL - SELL!" : "PUCKS " + g.player.PuckCount + "/" + cap; cargoFill.color = g.player.Full ? Palette.Rose : Palette.Coral;
             bool hurt = g.raids.Active || g.player.Hp < g.player.MaxHp - .5f; if (hpBox.gameObject.activeSelf != hurt) hpBox.gameObject.SetActive(hurt); Fill(hpFill, g.player.Hp / g.player.MaxHp);
@@ -206,7 +219,7 @@ namespace Scrunch
             bool dh = !bo && (g.raids.Active || g.depot.Hp < g.depot.MaxHp); if (dhpBox.gameObject.activeSelf != dh) dhpBox.gameObject.SetActive(dh); Fill(dhpFill, g.depot.Hp / g.depot.MaxHp);
             bool afford = false; for (int i = 0; i < Upgrades.Count; i++) if (!Upgrades.Maxed((Up)i) && Save.D.coins >= Upgrades.Cost((Up)i)) afford = true;
             upDot.gameObject.SetActive(afford); upBtn.localScale = Vector3.one * (afford ? 1 + Mathf.Sin(Time.unscaledTime * 5) * .03f : 1);
-            string h = Save.D.tutorial switch { 0 => "Drag anywhere to roll. Gobb eats what's in the ring!", 1 => "Bring the pressed pucks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
+            string h = Save.D.tutorial switch { 0 when g.field.Layer == 0 => "Drag to roll. The magnet grabs the iron on top first!", 1 => "Bring the pressed pucks to the recycler", 2 => afford ? "Tap UPGRADE to improve Gobb" : null, _ => null };
             if (g.State != State.Playing || panel) h = null;
             if (hintBox.gameObject.activeSelf != (h != null)) hintBox.gameObject.SetActive(h != null); if (h != null) { hint.text = h; hintBox.localScale = Vector3.one * (1 + Mathf.Sin(Time.unscaledTime * 3) * .015f); }
         }

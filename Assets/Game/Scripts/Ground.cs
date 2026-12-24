@@ -106,7 +106,7 @@ namespace Scrunch
             }
         }
 
-        public void Paint(Vector3 at, float radius)
+        public void Paint(Vector3 at, float radius, float cap = 1)
         {
             float px = (at.x / (half * 2) + .5f) * Res, py = (at.z / (half * 2) + .5f) * Res, pr = radius / (half * 2) * Res;
             int x0 = Mathf.Max(0, (int)(px - pr)), x1 = Mathf.Min(Res - 1, (int)(px + pr) + 1), y0 = Mathf.Max(0, (int)(py - pr)), y1 = Mathf.Min(Res - 1, (int)(py + pr) + 1);
@@ -115,8 +115,8 @@ namespace Scrunch
             {
                 float dd = Mathf.Sqrt((x - px) * (x - px) + (y - py) * (y - py)) / pr;
                 if (dd > 1) continue;
-                int v = (int)(255 * Mathf.Clamp01((1 - dd) * 2.2f)), i = y * Res + x;
-                if (v > mask[i]) mask[i] = (byte)v; else if (dd < .8f) mask[i] = (byte)Mathf.Min(255, mask[i] + v / 6);
+                int top = (int)(255 * cap), v = (int)(top * Mathf.Clamp01((1 - dd) * 2.2f)), i = y * Res + x;
+                if (v > mask[i]) mask[i] = (byte)v; else if (dd < .8f && mask[i] < top) mask[i] = (byte)Mathf.Min(top, mask[i] + v / 6);
             }
             dirtyTex = true;
         }

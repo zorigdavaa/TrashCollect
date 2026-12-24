@@ -5,6 +5,12 @@ presses it into hex pucks, sells them, upgrades itself and fights off raiders. E
 
 Open `Assets/Game/Scenes/Scrunch.unity` and press Play. Drag (or WASD / gamepad) to move; everything else is automatic.
 
+## Sorting (branch `feature/trash-sorting`)
+
+Trash lies in three stacked layers, and each needs its own tool: **iron** (magnet), then **plastic and paper** (vacuum),
+then **gunk** (scrubber). A layer unlocks when 97% of the one above is gone (`Clean Goal` on the Game object). The ground
+turns green only where gunk has been removed. Layer contents are in `TrashField.Build`, tool models in `PlayerBot.Dress`.
+
 ## Where things are
 
 | What | Where |

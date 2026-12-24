@@ -18,7 +18,7 @@ namespace Scrunch
 
         [Header("Materials")] public Material toon; public Material groundMat, particle, ring, text, textOutline;
         [Header("Scene")] public CinemachineCamera cam; public CinemachineImpulseSource impulse; public Light key;
-        [Header("Rules")] [Range(.8f, 1)] public float cleanGoal = .97f;
+        [Header("Rules")] [Tooltip("Share of a layer to clear before the next one unlocks.")] [Range(.8f, 1)] public float cleanGoal = .97f;
         [Tooltip("Longest time away that drones earn for, in hours.")] public float offlineHours = 4;
 
         [System.NonSerialized] public Fx fx; [System.NonSerialized] public Sfx sfx; [System.NonSerialized] public UI ui;
@@ -96,6 +96,15 @@ namespace Scrunch
             Services.LevelStart(Level);
         }
         public void Earn(double c) { Save.D.coins += c; EarnedHere += c; if (Save.D.tutorial == 1) Save.D.tutorial = 2; }
+        /// <summary>Names of the three sorting layers and the tool each one needs.</summary>
+        public static readonly string[] LayerNames = { "IRON", "PLASTIC & PAPER", "GUNK" }, ToolNames = { "MAGNET", "VACUUM", "SCRUBBER" };
+        public static readonly Color[] LayerColors = { Palette.Steel, Palette.Sky, Palette.Mint };
+        public void OnLayer(int l)
+        {
+            player.SetTool(l);
+            ui.Banner(ToolNames[l] + "!", "Now collect the " + LayerNames[l].ToLower(), LayerColors[l]);
+            sfx.Play("sting", .9f, 1 + l * .12f); fx.Shake(.4f); fx.Confetti(player.transform.position + Vector3.up);
+        }
         public void OnPuck() { if (Save.D.tutorial == 0 && player.PuckCount >= 4) Save.D.tutorial = 1; }
         public void Pause(bool on)
         {
@@ -111,7 +120,7 @@ namespace Scrunch
             if (State == State.Playing)
             {
                 PlayTime += Time.deltaTime;
-                if (!Cleaned && field.Progress >= cleanGoal && !raids.Active) StartCoroutine(FinishCleaning());
+                if (!Cleaned && field.Done && !raids.Active) StartCoroutine(FinishCleaning());
             }
             ReadInput();
             Guide();
@@ -167,7 +176,7 @@ namespace Scrunch
                 var e = raids.Closest(p, 100);
                 if (e && (e.transform.position - p).magnitude > 6) { to = e.transform.position; show = true; }
                 else if (!e && (player.Full || (Save.D.tutorial == 1 && player.PuckCount > 1))) { to = depot.transform.position; show = (to - p).magnitude > Depot.SellRadius; }
-                else if (!e && !Cleaned && field.Progress > .86f && field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
+                else if (!e && !Cleaned && field.LayerProgress(field.Layer) > .78f && field.Nearest(p, out to)) show = (to - p).magnitude > player.Reach + .8f;
             }
             if (arrow.gameObject.activeSelf != show) arrow.gameObject.SetActive(show);
             if (!show) return;

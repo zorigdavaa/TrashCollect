@@ -61,6 +61,7 @@ namespace Scrunch
             float LP(float k) { lp += (N() - lp) * k; return lp; }
             float LP2(float k) { lp2 += (N() - lp2) * k; return lp2; }
             Add("pop", .09f, t => Sweep(t, 420, 900, .09f) * Exp(t, 38) * .9f + N() * Exp(t, 190) * .25f);
+            Add("tink", .16f, t => (Sin(t * 1180) * .5f + Sin(t * 2730) * .32f + Sin(t * 4310) * .16f) * Exp(t, 34) * .7f + N() * Exp(t, 260) * .3f);
             Add("slurp", .13f, t => Sweep(t, 220, 760, .13f) * Exp(t, 20) * .8f + LP(.3f) * Exp(t, 30) * .6f);
             Add("crunch", .24f, t => { float g = Mathf.Max(0, Sin(t * 55)) * .6f + .4f; return LP(.45f) * Exp(t, 14) * g * 1.8f + Sweep(t, 190, 55, .24f) * Exp(t, 13) * .9f; });
             Add("clack", .06f, t => (Sin(t * 1250) * .5f + Sin(t * 1900) * .3f) * Exp(t, 75));

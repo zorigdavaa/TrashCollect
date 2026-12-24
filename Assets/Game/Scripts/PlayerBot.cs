@@ -9,7 +9,7 @@ namespace Scrunch
         public const int PerPuck = 8;
         struct Puck { public float value, t; public Vector4 col; public Vector3 from, pos; }
         readonly List<Puck> pucks = new();
-        Transform lean, body, ball, eyes, antenna, funnel, gunL, gunR, buoy;
+        Transform lean, body, ball, eyes, antenna, funnel, brush, gunL, gunR, buoy;
         MeshRenderer[] skins;
         MaterialPropertyBlock mpb;
         Batch puckBatch, ringBatch;
@@ -17,6 +17,8 @@ namespace Scrunch
         int hopper, combo, tier = -1;
         float hopperValue, pressT = -1, sinceEat = 9, budget, sellT, fireT, popT, blink, flash, squash, deadT, regenT, warnT, swirl, goldT;
         Vector4 lastCol;
+        readonly GameObject[] tools = new GameObject[TrashField.Layers];
+        int tool; float toolPop;
 
         public Vector3 Velocity => vel;
         public Vector3 Mouth => funnel.position + funnel.forward * .25f;
@@ -71,17 +73,28 @@ namespace Scrunch
             if (tier >= 4) for (int i = 0; i < 5; i++) k.Cyl(Quaternion.Euler(0, i * 72, 0) * new Vector3(0, 1.02f, .2f), .06f, .01f, .24f, Palette.White.A(.5f), default, 6);
             k.Spawn("Shell", body);
             eyes = new MeshKit().Ball(new(.17f, 0, 0), new(.17f, .22f, .1f), Palette.Lime.A(0), 10).Ball(new(-.17f, 0, 0), new(.17f, .22f, .1f), Palette.Lime.A(0), 10).Spawn("Eyes", body, new(0, .7f, .5f)).transform;
-            funnel = new MeshKit().Cyl(new(0, 0, .08f), .13f, .25f, .24f, Palette.Steel, new(90, 0, 0), 14, Palette.Ink).Ring(new(0, 0, .2f), .24f, .035f, Palette.Sun, new(90, 0, 0)).Spawn("Funnel", body, new(0, .36f, .47f)).transform;
+            funnel = new GameObject("Tool").transform; funnel.SetParent(body, false); funnel.localPosition = new(0, .36f, .47f);
+            tools[0] = new MeshKit().Box(new(0, 0, .1f), new(.66f, .2f, .2f), Palette.Rose).Box(new(.24f, 0, .3f), new(.18f, .2f, .32f), Palette.Rose).Box(new(-.24f, 0, .3f), new(.18f, .2f, .32f), Palette.Rose)
+                .Box(new(.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Box(new(-.24f, 0, .5f), new(.185f, .205f, .13f), Palette.White).Spawn("Magnet", funnel);
+            tools[1] = new MeshKit().Cyl(new(0, 0, .08f), .13f, .25f, .24f, Palette.Steel, new(90, 0, 0), 14, Palette.Ink).Ring(new(0, 0, .2f), .24f, .035f, Palette.Sun, new(90, 0, 0)).Spawn("Vacuum", funnel);
+            tools[2] = new GameObject("Scrubber"); tools[2].transform.SetParent(funnel, false);
+            new MeshKit().Box(new(.42f, -.1f, .16f), new(.07f, .1f, .44f), Palette.Steel).Box(new(-.42f, -.1f, .16f), new(.07f, .1f, .44f), Palette.Steel).Spawn("Arms", tools[2].transform);
+            var b = new MeshKit().Cyl(Vector3.zero, .13f, .13f, .76f, Palette.Sun, new(0, 0, 90), 12);
+            for (int i = 0; i < 8; i++) b.Box(Quaternion.Euler(i * 45, 0, 0) * new Vector3(0, .16f, 0), new(.7f, .13f, .07f), i % 2 == 0 ? Palette.Mint : Palette.White, new(i * 45, 0, 0));
+            brush = b.Spawn("Brush", tools[2].transform, new(0, -.13f, .38f)).transform;
+            for (int i = 0; i < tools.Length; i++) tools[i].SetActive(i == tool);
             antenna = new MeshKit().Cyl(new(0, .16f, 0), .02f, .015f, .32f, Palette.Ink, default, 6).Ball(new(0, .36f, 0), Vector3.one * .13f, Palette.Sun.A(.4f), 9).Spawn("Antenna", body, new(0, .94f, 0)).transform;
             Transform Gun(float x) => new MeshKit().Ball(Vector3.zero, Vector3.one * .22f, Palette.Ink, 9).Cyl(new(0, 0, .17f), .06f, .08f, .26f, Palette.Steel, new(90, 0, 0), 9, Palette.Sun).Spawn("Gun", body, new(x, .5f, .1f)).transform;
             gunL = Gun(-.58f); gunR = Gun(.58f);
-            skins = body.GetComponentsInChildren<MeshRenderer>();
+            skins = body.GetComponentsInChildren<MeshRenderer>(true);
             transform.localScale = Vector3.one * (1 + tier * .09f);
         }
 
+        public void SetTool(int t) { tool = t; toolPop = 1; squash = 1; for (int i = 0; i < tools.Length; i++) tools[i].SetActive(i == t); }
+
         public void Eat(Kind kind, float value, Vector4 col, bool golden)
         {
-            hopper++; hopperValue += value; lastCol = golden ? Palette.Sun.Lin() : kind == Kind.Sludge ? Palette.Sky.Lin() : col;
+            hopper++; hopperValue += value; lastCol = golden ? Palette.Sun.Lin() : kind is Kind.Sludge or Kind.Slime or Kind.Core or Kind.Bone ? Palette.Mint.Lin() * .8f : col; lastCol.w = 1;
             sinceEat = 0; combo++;
             squash = Mathf.Min(1, squash + .12f);
             Save.D.crushed++;
@@ -91,7 +104,7 @@ namespace Scrunch
                 popT = .042f;
                 int[] pent = { 0, 2, 4, 7, 9 };
                 int n = Mathf.Min(combo / 4, 14);
-                Game.I.sfx.Play(kind == Kind.Sludge ? "slurp" : "pop", .55f, Mathf.Pow(2, (pent[n % 5] + 12 * (n / 5)) / 12f) * Random.Range(.98f, 1.02f));
+                Game.I.sfx.Play(tool == 0 ? "tink" : tool == 2 ? "slurp" : "pop", tool == 0 ? .42f : .55f, Mathf.Pow(2, (pent[n % 5] + 12 * (n / 5)) / 12f) * Random.Range(.98f, 1.02f));
             }
             if (golden) { Game.I.sfx.Play("coin", 1, 1.3f); Game.I.fx.Sparks(Mouth, Palette.Sun, 16); if (goldT <= 0) { goldT = 1; Game.I.fx.Text(transform.position + Vector3.up * 2, "GOLD!", Palette.Sun, 1.4f); } }
         }
@@ -127,16 +140,15 @@ namespace Scrunch
             bool sucking = false;
             if (g.State == State.Playing)
             {
-                g.ground.Paint(p, .9f);
                 float od = OverdriveLeft > 0 ? 2.5f : 1;
                 budget = room ? Mathf.Min(budget + Upgrades.Rate * od * dt, 6 + Upgrades.Rate * .1f) : 0;
                 float before = budget;
                 int n = g.field.Suck(this, p + transform.forward * Reach * .25f, Reach, ref budget, Upgrades.Power * od);
                 sucking = n > 0 || sinceEat < .25f;
                 if (!room && warnT <= 0 && g.field.Nearest(p, out Vector3 near) && (near - p).sqrMagnitude < 6) { warnT = 1.6f; g.fx.Text(p + Vector3.up * 2.6f, "FULL!", Palette.Rose, 1.1f); g.sfx.Play("deny", .5f); }
-                if (sucking && Random.value < dt * 40) g.fx.Swirl(p + Quaternion.Euler(0, Random.value * 360, 0) * Vector3.forward * Reach * .8f, Mouth, OverdriveLeft > 0 ? Palette.Lime : Palette.White);
+                if (sucking && Random.value < dt * 40) g.fx.Swirl(p + Quaternion.Euler(0, Random.value * 360, 0) * Vector3.forward * Reach * .8f, Mouth, OverdriveLeft > 0 ? Palette.Lime : tool == 0 ? Palette.Sky : tool == 2 ? Palette.Mint : Palette.White);
             }
-            g.sfx.Suction(live ? (sucking ? 1 : .25f) : 0, OverdriveLeft > 0 ? 1.35f : 1 + Mathf.Min(combo, 60) * .004f);
+            g.sfx.Suction(live ? (sucking ? 1 : .25f) : 0, (OverdriveLeft > 0 ? 1.35f : 1 + Mathf.Min(combo, 60) * .004f) * (tool == 0 ? .6f : tool == 2 ? 1.25f : 1));
 
             Press(dt);
             Sell(dt);
@@ -153,11 +165,13 @@ namespace Scrunch
             antenna.localRotation = Quaternion.Euler(-lv.z * 4 + Mathf.Sin(Time.time * 9) * (2 + move * 6), 0, lv.x * 4);
             blink -= dt; if (blink < -3) blink = .12f;
             eyes.localScale = new Vector3(1, blink > 0 ? .1f : pressT >= 0 ? .35f : 1, 1);
-            funnel.localScale = Vector3.one * (1 + (sucking ? .12f + Mathf.Sin(Time.time * 50) * .06f : 0));
+            toolPop = Mathf.Max(0, toolPop - dt * 1.8f);
+            brush.Rotate(dt * (sucking ? 1100 : 260), 0, 0);
+            funnel.localScale = Vector3.one * (1 + Mathf.Sin(toolPop * Mathf.PI) * 1.1f + (sucking ? .12f + Mathf.Sin(Time.time * 50) * .06f : 0));
             if (buoy) buoy.localPosition = new Vector3(0, .16f + Mathf.Sin(Time.time * 2.4f) * .04f, 0);
             Tint();
             DrawPucks(dt);
-            Vector4 rc = OverdriveLeft > 0 ? Palette.Lime.Lin() : room ? Palette.White.Lin() * .5f : Palette.Rose.Lin();
+            Vector4 rc = OverdriveLeft > 0 ? Palette.Lime.Lin() : room ? (tool == 0 ? Palette.Sky : tool == 2 ? Palette.Mint : Palette.White).Lin() * .6f : Palette.Rose.Lin();
             rc.w = 1;
             if (g.State == State.Playing) { ringBatch.Add(Matrix4x4.TRS(p + transform.forward * Reach * .25f + Vector3.up * .06f, Quaternion.Euler(0, swirl * 60, 0), new Vector3(Reach, 1, Reach)), rc); ringBatch.Flush(); }
         }

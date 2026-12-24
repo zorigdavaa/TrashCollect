@@ -16,6 +16,10 @@ namespace Scrunch
 
         public static readonly Color[] Trash = { Rose, Sky, Sun, Mint, Cream, Coral, Grape, Steel };
 
+        // One look per layer, so what can be collected reads at a glance.
+        public static readonly Color[] Iron = { Hex("C3CDDD"), Hex("8E9AB3"), Hex("C4622F"), Hex("DDE4EF") },
+            Gunk = { Hex("7D5A86"), Hex("8C6A3C"), Hex("6B5A33"), Hex("94577A") }, Food = { Hex("C2453D"), Hex("B98A2E"), Hex("A8573C"), Hex("9A3F55") };
+
         public static Color Hex(string h)
         {
             ColorUtility.TryParseHtmlString("#" + h, out Color c);
@@ -39,12 +43,12 @@ namespace Scrunch
             switch (p)
             {
                 case Place.Moon:
-                    t = new Theme { DirtyA = H("5B5870"), DirtyB = H("48455C"), CleanA = H("C9CCF2"), CleanB = H("DCDFFC"), Edge = H("A8F0FF"),
+                    t = new Theme { DirtyA = H("5B5870"), DirtyB = H("48455C"), CleanA = H("8FE0B4"), CleanB = H("A9EFC6"), Edge = H("A8F0FF"),
                         Rim = H("8E8BB5"), Outside = H("3A3760"), Fog = H("2A2750"), Key = H("F3F0FF"), AmbSky = H("8C8FD6"), AmbMid = H("6D6AA5"), AmbGround = H("4A3F70"),
                         Gravity = 6f, MusicPitch = .84f };
                     break;
                 case Place.Mars:
-                    t = new Theme { DirtyA = H("6E4438"), DirtyB = H("57352F"), CleanA = H("FF9E66"), CleanB = H("FFB27D"), Edge = H("FFE59A"),
+                    t = new Theme { DirtyA = H("6E4438"), DirtyB = H("57352F"), CleanA = H("9CCB52"), CleanB = H("B4DB68"), Edge = H("FFE59A"),
                         Rim = H("C25F3C"), Outside = H("A34A35"), Fog = H("E08A5E"), Key = H("FFE3C2"), AmbSky = H("E8A58C"), AmbMid = H("B0706A"), AmbGround = H("6E3A4A"),
                         Gravity = 11f, MusicPitch = .94f };
                     break;
@@ -57,8 +61,8 @@ namespace Scrunch
             {
                 t.DirtyA = H(p == Place.Mars ? "5A3F33" : "5A5B3A");
                 t.DirtyB = H(p == Place.Mars ? "44302C" : "43472F");
-                t.CleanA = H(p == Place.Mars ? "35C6C0" : "2FB9F2");
-                t.CleanB = H(p == Place.Mars ? "5FE0D2" : "5AD4FF");
+                t.CleanA = H(p == Place.Mars ? "35C6A0" : "2CC9B4");
+                t.CleanB = H(p == Place.Mars ? "63E0B4" : "5FE3C8");
                 t.Edge = Palette.White;
             }
             return t;

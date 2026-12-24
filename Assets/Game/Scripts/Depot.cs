@@ -22,7 +22,7 @@ namespace Scrunch
         public void Build()
         {
             mpb = new MaterialPropertyBlock();
-            Hp = MaxHp = 110 * Mathf.Pow(1.24f, Mathf.Min(Game.Level, 40) - 1);
+            Hp = MaxHp = 140 * Mathf.Pow(1.24f, Mathf.Min(Game.Level, 40) - 1);
             new MeshKit().Cyl(new(0, .06f, 0), 1.75f, 1.65f, .14f, Palette.Cream, default, 32).Ring(new(0, .12f, 0), 1.68f, .06f, Palette.Sun, default, 32).Spawn("Pad", transform);
             top = new MeshKit().Box(new(0, .75f, 0), new(1.7f, 1.15f, 1.5f), Palette.Mint).Box(new(0, .3f, 0), new(1.85f, .3f, 1.65f), Palette.Ink).Cyl(new(0, 1.62f, 0), .55f, 1f, .7f, Palette.Sun, default, 20, Palette.Ink)
                 .Ring(new(0, 1.97f, 0), 1f, .08f, Palette.Cream, default, 24).Ball(new(.42f, .85f, .74f), new(.3f, .36f, .12f), Palette.Ink, 10).Ball(new(-.42f, .85f, .74f), new(.3f, .36f, .12f), Palette.Ink, 10)

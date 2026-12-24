@@ -43,6 +43,7 @@ Shader "Scrunch/Ground"
                 float d=vn(q*.9+(_Water*t*.12))*.6+vn(q*3.1)*.4;
                 float3 dirty=lerp(_DirtyA.rgb,_DirtyB.rgb,smoothstep(.35,.6,d));
                 dirty=lerp(dirty,_DirtyB.rgb*.75,smoothstep(.72,.78,vn(q*1.7+9)));
+                dirty*=1+saturate(m/.15)*.32; // each cleared layer lets a little light in
                 float2 cq=floor(q/2.0); float chk=fmod(abs(cq.x+cq.y),2);
                 float3 cland=lerp(_CleanA.rgb,_CleanB.rgb,chk*.75); cland*=.96+.08*vn(q*5);
                 float w1=vn(q*1.3+float2(t*.35,t*.2)), w2=vn(q*1.9-float2(t*.25,t*.3));

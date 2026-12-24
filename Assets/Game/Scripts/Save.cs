@@ -60,7 +60,7 @@ namespace Scrunch
         public static readonly Info[] All =
         {
             new() { name = "Reach", desc = "Pull trash from further away", icon = "ring", cost = 25, growth = 1.45f, max = 18 },
-            new() { name = "Suction", desc = "Swallow more every second", icon = "swirl", cost = 20, growth = 1.42f, max = 25 },
+            new() { name = "Tool power", desc = "Collect more every second", icon = "swirl", cost = 20, growth = 1.42f, max = 25 },
             new() { name = "Press", desc = "Crush faster", icon = "press", cost = 20, growth = 1.42f, max = 18 },
             new() { name = "Cargo", desc = "Carry more scrap pucks", icon = "stack", cost = 20, growth = 1.4f, max = 25 },
             new() { name = "Speed", desc = "Roll faster", icon = "bolt", cost = 30, growth = 1.5f, max = 14 },
